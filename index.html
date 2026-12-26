@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Salonda Gökyüzü</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060a17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Salonda Gökyüzü">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikon/ikon-192.png"><link rel="apple-touch-icon" href="ikon/ikon-180.png">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#060a17;color:#eef3ff;font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+canvas{position:fixed;inset:0;width:100%!important;height:100dvh!important;touch-action:none}
+button{font:600 16px system-ui,"Segoe UI",sans-serif;color:#fff;background:#22315c;border:0;border-radius:12px;padding:11px 14px;min-height:44px;cursor:pointer}
+button:hover{background:#3a559f}button.secili{background:#8a5a1e}button:focus-visible{outline:3px solid #ffe2a8}
+#ust{position:fixed;top:calc(12px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));right:calc(14px + env(safe-area-inset-right));display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#ust h1{font-size:19px;margin:0 auto 0 0;text-shadow:0 1px 8px #000}
+#gir{background:#e08a2b;font-size:18px;padding:12px 20px}#gir:hover{background:#f09c3e}
+#panel{position:fixed;left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:min(440px,calc(100vw - 28px));max-height:56dvh;overflow:auto;background:rgba(10,16,34,.9);border:1px solid rgba(140,175,255,.3);border-radius:18px;padding:14px 16px}
+#panel h2{margin:0;font-size:21px;color:#ffe2a8}#panel small{color:#9fb6e8}#panel p{margin:8px 0 12px}
+#dugmeler{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}#dugmeler button{padding:9px 6px;font-size:14px}
+#panel a{display:inline-block;margin-top:10px;font-size:13px;color:#9fb6e8}
+#hata{position:fixed;inset:auto 14px 40% 14px;text-align:center;font-size:18px}
+#etiket{position:fixed;pointer-events:none;transform:translate(-50%,-170%);background:rgba(10,16,34,.85);padding:3px 10px;border-radius:9px;color:#ffe2a8}
+[hidden]{display:none!important}
+@media(max-width:600px) and (orientation:portrait){#panel{max-height:44dvh}#panel p{font-size:15px}}
+@media(max-height:480px){#panel{max-height:calc(100dvh - 90px);width:min(380px,46vw)}#panel p{font-size:14px}}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+</head>
+<body>
+<div id="ust"><h1>Salonda Gökyüzü</h1><button id="konum">Konum: Ankara</button><button id="gir" hidden>Gözlükle gir</button></div>
+<div id="etiket" hidden></div>
+<section id="panel" hidden><h2></h2><small></small><p></p><div id="dugmeler"></div><a href="LISANSLAR.md">Kaynaklar ve lisanslar</a></section>
+<div id="hata" role="status">Yıldızlar yükleniyor…</div>
+<script src="js/astronomy.browser.min.js"></script>
+<script src="js/hikayeler.js"></script>
+<script type="module" src="js/ana.js"></script>
+</body>
+</html>

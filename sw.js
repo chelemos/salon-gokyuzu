@@ -1,0 +1,19 @@
+/* Salonda Gökyüzü: internetsiz açılış. Yeni sürümde SURUM artar. Sesler (Range isteği) karışılmadan ağdan gelir. */
+const SURUM = 'sg-0.1.0';
+const DOSYALAR = ['./', 'index.html', 'manifest.webmanifest', 'lib/three.module.js', 'lib/three.core.js', 'js/astronomy.browser.min.js',
+  'js/hikayeler.js', 'js/ana.js', 'js/gok.js', 'js/sahne.js', 'js/saturn.js', 'js/panel.js', 'js/anlatim.js', 'veri/yildizlar.json',
+  'veri/takimyildizlar.json', 'veri/samanyolu.json', 'veri/derin.json', 'ikon/ikon-180.png', 'ikon/ikon-192.png', 'ikon/ikon-512.png'];
+self.addEventListener('install', (e) => e.waitUntil(caches.open(SURUM).then((c) => c.addAll(DOSYALAR)).then(() => self.skipWaiting())));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
+  .then((k) => Promise.all(k.filter((a) => a.startsWith('sg-') && a !== SURUM).map((a) => caches.delete(a)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', (e) => {
+  const q = e.request;
+  if (q.method !== 'GET' || q.headers.has('range') || new URL(q.url).origin !== location.origin || q.url.includes('/ses/')) return;
+  e.respondWith((async () => {
+    const o = await caches.open(SURUM), kayitli = await o.match(q, { ignoreSearch: true });
+    const ag = fetch(q).then((c) => { if (c.ok) o.put(q, c.clone()); return c; });
+    if (!kayitli) return ag;
+    ag.catch(() => {});
+    return Promise.race([ag, new Promise((r) => setTimeout(r, 3000, null))]).then((c) => (c?.ok ? c : kayitli), () => kayitli);
+  })());
+});
