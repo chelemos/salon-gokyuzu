@@ -205,7 +205,7 @@ const eller = [0, 1].map((i) => {
   return e;
 });
 function titret(e, k, ms) { e.kaynak?.gamepad?.hapticActuators?.[0]?.pulse?.(k, ms)?.catch?.(() => {}); }
-function yakala(e, neyle) { e.tutuyor = true; e.neyle = neyle; saturn.hiz.set(0, 0, 0); tutusKur(); titret(e, 0.5, 40); }
+function yakala(e, neyle) { if (saturn.hal === 'geliyor') { saturn.hal = 'burada'; yenile(); } e.tutuyor = true; e.neyle = neyle; saturn.hiz.set(0, 0, 0); tutusKur(); titret(e, 0.5, 40); }
 function birak(e) { if (!e.tutuyor) return; e.tutuyor = false; e.neyle = ''; tutusKur(); }
 function elYeri(e) {
   e.c.updateWorldMatrix(true, false);
@@ -214,7 +214,8 @@ function elYeri(e) {
   if (p && p.visible) p.getWorldPosition(e.yer); else if (e.g.visible) e.g.getWorldPosition(e.yer); else e.yer.copy(e.o);
 }
 function saturnUstunde(e) {
-  if (saturn.hal !== 'burada') return false;
+  // yanına gelirken de yakalanabilir
+  if (saturn.hal !== 'burada' && !(saturn.hal === 'geliyor' && yol.t > 0.4)) return false;
   const r = saturn.scale.x;
   return e.yer.distanceTo(saturn.position) < r * 2.35 + 0.05 || isinUzak(e.o, e.d) < r * 1.7 + 0.02;
 }

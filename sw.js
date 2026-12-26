@@ -1,5 +1,5 @@
 /* Salonda Gökyüzü: internetsiz açılış. Yeni sürümde SURUM artar. Sesler (Range isteği) karışılmadan ağdan gelir. */
-const SURUM = 'sg-0.1.0';
+const SURUM = 'sg-0.1.1';
 const DOSYALAR = ['./', 'index.html', 'manifest.webmanifest', 'lib/three.module.js', 'lib/three.core.js', 'js/astronomy.browser.min.js',
   'js/hikayeler.js', 'js/ana.js', 'js/gok.js', 'js/sahne.js', 'js/saturn.js', 'js/panel.js', 'js/anlatim.js', 'veri/yildizlar.json',
   'veri/takimyildizlar.json', 'veri/samanyolu.json', 'veri/derin.json', 'ikon/ikon-180.png', 'ikon/ikon-192.png', 'ikon/ikon-512.png'];
