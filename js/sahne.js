@@ -13,12 +13,14 @@ export const ortak = {
   uYaricap: { value: 0 },
   uAcik: { value: 0 },    // 0 tavan deliği, 1 ufka kadar bütün gök
   uOda: { value: 0 },     // 0 oda görünür, 1 oda tamamen kaybolur (yer de kararır)
+  uUzay: { value: 0 },   // 1 uzay/yeryüzü kipi: ufuk ve tavan yok, yıldızlar her yönde
   uZaman: { value: 0 },
   uNokta: { value: 900 }, // 1 radyanın piksel karşılığı
 };
 const DELIK = /* glsl */ `
-uniform vec3 uMerkez; uniform float uYaricap, uAcik, uOda;
+uniform vec3 uMerkez; uniform float uYaricap, uAcik, uOda, uUzay;
 float delik(vec3 goz, vec3 d) {
+  if (uUzay > 0.5) return 1.0;
   float ufuk = smoothstep(-0.002, 0.02, d.y);
   float m = 0.0;
   if (d.y > 0.0005 && uMerkez.y > goz.y) {
@@ -32,6 +34,7 @@ float delik(vec3 goz, vec3 d) {
 }`;
 /** JS karşılığı: ışın bu göğü görüyor mu? */
 export function gorunur(goz, d) {
+  if (ortak.uUzay.value > 0.5) return true;
   if (d.y < 0.005) return false;
   if (ortak.uAcik.value > 0.95) return true;
   const t = (ortak.uMerkez.value.y - goz.y) / d.y;
@@ -94,7 +97,7 @@ export function yazi(metin, { boy = 64, renk = '#cfe0ff', kalin = 500 } = {}) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return { doku: t, oran: c.width / c.height };
 }
-function gokYazisi(metin, derece, ayar) {
+export function gokYazisi(metin, derece, ayar) {
   const y = yazi(metin, ayar);
   y.doku.colorSpace = THREE.NoColorSpace;   // gök malzemeleri ekran değerini doğrudan yazar
   const m = malz({
@@ -132,13 +135,14 @@ export class Sahne {
         void main(){
           vec3 d=normalize(vP-cameraPosition); float a=delik(cameraPosition,d);
           vec3 yer=vec3(.012,.014,.02)*smoothstep(-1.,0.,d.y);
-          a=max(a,uOda*(1.-smoothstep(-.002,.02,d.y))); a=max(a,uOda);
+          a=max(a,uOda);
           if(a<.003) discard;
           vec3 j=uTers*d; float ra=atan(j.y,j.x)/6.2831853; 
           vec2 u=vec2(ra,.5+asin(clamp(j.z,-1.,1.))/3.14159265);
           vec3 s=textureLod(uSaman,u,0.).rgb;
           vec3 g=mix(vec3(.060,.085,.165),vec3(.018,.028,.070),smoothstep(0.,.7,d.y))+s*s*vec3(.78,.80,.90);
-          gl_FragColor=vec4(d.y>0.?g:mix(g,yer,smoothstep(0.,-.02,d.y)),a);
+          if(uUzay>.5) gl_FragColor=vec4(vec3(.006,.008,.018)+s*s*vec3(.95,.97,1.08),1.);
+          else gl_FragColor=vec4(d.y>0.?g:mix(g,yer,smoothstep(0.,-.02,d.y)),a);
         }`,
     });
     this.kubbe = new THREE.Mesh(new THREE.SphereGeometry(UZAK * 1.2, 48, 32), m);
@@ -168,8 +172,8 @@ export class Sahne {
           float isik=pow(10.,-.4*(kadir-1.)); float b=clamp(.0030+.0088*pow(isik,.34),.0,.022);
           float px=b*uNokta; float en=max(px,3.);
           // ufka yakın yıldızlar daha çok kırpışır
-          float kirp=1.-.28*(1.-smoothstep(.1,.7,d.y))*(.5+.5*sin(uZaman*(5.+fract(position.x*7.)*6.)+position.y*40.));
-          vA=delik(cameraPosition,d)*clamp(.42+.80*pow(isik,.36),0.,1.)*min(1.,.45+.75*px*px/(en*en))*kirp*smoothstep(0.,.12,d.y);
+          float kirp=uUzay>.5?1.:1.-.28*(1.-smoothstep(.1,.7,d.y))*(.5+.5*sin(uZaman*(5.+fract(position.x*7.)*6.)+position.y*40.));
+          vA=delik(cameraPosition,d)*clamp(.42+.80*pow(isik,.36),0.,1.)*min(1.,.45+.75*px*px/(en*en))*kirp*max(uUzay,smoothstep(0.,.12,d.y));
           vR=renk; gl_PointSize=en; gl_Position=projectionMatrix*viewMatrix*p; if(vA<.004) gl_Position=vec4(2.,2.,2.,1.); }`,
       fragmentShader: `varying vec3 vR; varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.;
           float a=exp(-r*r*6.)*1.3+exp(-r*r*40.); a*=1.-smoothstep(.8,1.,r); vec3 c=mix(vR,vec3(1.),exp(-r*r*26.)*.7);
@@ -182,6 +186,7 @@ export class Sahne {
   }
 
   kurTakim() {
+    this.takimAdlari = [];
     const p = [], no = [], u = [], ix = [];
     this.gok.takim.forEach((k, ti) => {
       k.ti = ti; k.nokta = [];
@@ -220,7 +225,7 @@ export class Sahne {
       const y = gokYazisi(k.ad, 1.9, { renk: '#9db9f5' });
       y.position.copy(birim(...k.etiket[0]).multiplyScalar(UZAK * 0.99));
       y.material.uniforms.uSaydam.value = 0.7;
-      this.yildizG.add(y);
+      this.yildizG.add(y); this.takimAdlari.push(y);
     }
   }
 
@@ -260,10 +265,11 @@ export class Sahne {
   }
 
   kurYonler() {
+    this.yonler = [];
     for (const [ad, az] of [['Kuzey', 0], ['Doğu', 90], ['Güney', 180], ['Batı', 270]]) {
       const y = gokYazisi(ad, 3, { renk: '#ff9d7a', kalin: 700 });
       y.position.set(Math.sin(az * D) * UZAK, UZAK * 0.055, -Math.cos(az * D) * UZAK);
-      this.kok.add(y);
+      this.kok.add(y); this.yonler.push(y);
     }
     // tavan deliğinin kenarında yön harfleri (odada, tavanda)
     this.harfler = [['K', 0], ['D', 90], ['G', 180], ['B', 270]].map(([h, az]) => {
@@ -292,11 +298,16 @@ export class Sahne {
   }
 
   /** Her kare: başın yeri, kuzey açısı, süreler. */
-  guncelle(bas, kuzey) {
-    this.kok.position.copy(bas); this.kok.rotation.y = kuzey;
-    this.yildizG.matrix.copy(this.gok.matris);
+  guncelle(bas, kuzey, uzayMatris = null) {
+    const salon = !uzayMatris;
+    this.kok.position.copy(bas); this.kok.rotation.y = salon ? kuzey : 0;
+    this.yildizG.matrix.copy(uzayMatris ?? this.gok.matris);
+    this.oda.visible = salon;
+    for (const y of this.yonler) y.visible = salon;
+    for (const c of this.cisimler.values()) c.kap.visible = salon;
     this.kok.updateMatrixWorld(true);
     this.kubbe.material.uniforms.uTers.value.setFromMatrix4(this.yildizG.matrixWorld).transpose();
+    if (!salon) return;
     for (const [id, c] of this.cisimler) {
       const g = this.gok.cisim.get(id);
       c.kap.position.copy(g.yon).multiplyScalar(UZAK * 0.985);
@@ -324,7 +335,7 @@ export class Sahne {
     // en yakın olan kazanır; gezegene küçük bir öncelik
     const dene = (h, v, esik, once = 0) => { const a = v.angleTo(yon) / D; if (a < esik && a - once < puan) { puan = a - once; en = h; } };
     const v = new THREE.Vector3();
-    for (const c of this.cisimler.values()) dene(c, v.copy(c.kap.position).applyQuaternion(this.kok.quaternion).normalize(), 3.5, 0.4);
+    if (!ortak.uUzay.value) for (const c of this.cisimler.values()) dene(c, v.copy(c.kap.position).applyQuaternion(this.kok.quaternion).normalize(), 3.5, 0.4);
     const mw = this.yildizG.matrixWorld;
     for (const y of this.adli) dene(y, v.copy(y.j).transformDirection(mw), y.s[2] < 1.6 ? 2.2 : 1.4);
     if (en) return en;

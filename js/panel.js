@@ -20,15 +20,17 @@ export class Panel extends THREE.Mesh {
     x.strokeStyle = 'rgba(140,175,255,.35)'; x.lineWidth = 3; x.stroke();
     x.textBaseline = 'alphabetic'; x.textAlign = 'left';
     x.fillStyle = '#ffe2a8'; x.font = `700 62px ${YT}`; x.fillText(d.baslik, 56, 96);
-    x.fillStyle = '#9fb6e8'; x.font = `500 32px ${YT}`; x.fillText(d.alt ?? '', 56, 146);
+    // alt satır (hak satırları uzun olabilir) kesilmez: önce küçülür, sonra bölünür
+    let ab = 34, as; do { ab -= 2; x.font = `500 ${ab}px ${YT}`; as = this.sar(d.alt ?? '', G - 112); } while (as.length > (ab > 26 ? 1 : 2) && ab > 18);
+    x.fillStyle = '#9fb6e8'; as.forEach((s, i) => x.fillText(s, 56, 146 + i * ab * 1.25)); const ek = Math.max(0, as.length - 1) * ab * 1.25;
     x.fillStyle = '#eef3ff';
-    const sutun = 4, gen = (G - 56 * 2 - 18 * (sutun - 1)) / sutun, yuk = 92;
-    const satir = Math.ceil(d.dugmeler.length / sutun), ust = Y - 48 - satir * yuk - (satir - 1) * 18;
+    const sutun = 4, gen = (G - 56 * 2 - 18 * (sutun - 1)) / sutun, satir = Math.ceil(d.dugmeler.length / sutun), yuk = satir > 3 ? 80 : 92;
+    const ust = Y - 48 - satir * yuk - (satir - 1) * 18;
     // yazı sığana kadar küçülür
     let boy = 38, sat;
     do { boy -= 2; x.font = `400 ${boy}px ${YT}`; sat = this.sar(d.metin, G - 112); }
-    while (sat.length * boy * 1.36 > ust - 190 && boy > 22);
-    sat.forEach((s, i) => x.fillText(s, 56, 200 + i * boy * 1.36));
+    while (sat.length * boy * 1.36 > ust - 190 - ek && boy > 20);
+    sat.forEach((s, i) => x.fillText(s, 56, 200 + ek + i * boy * 1.36));
     this.kutular = d.dugmeler.map((b, i) => {
       const k = { b, x: 56 + (i % sutun) * (gen + 18), y: ust + Math.floor(i / sutun) * (yuk + 18), g: gen, h: yuk };
       const u = this.ustunde === b.id;
