@@ -7,13 +7,13 @@ const A = window.Astronomy, D = Math.PI / 180, YUKARI = new THREE.Vector3(0, 1, 
 const boy = (km) => 6.5 * (km / 6371) ** 0.55, YOR = (au) => 200 * au ** 0.55;
 
 export const CISIM = [
-  { id: 'Sun', ad: 'Güneş', r: 45, doku: 'gunes', renk: '#ffcf60' },
-  { id: 'Mercury', ad: 'Merkür', r: boy(2440), doku: 'merkur', renk: '#8f867c', kabart: 1.3 },
-  { id: 'Venus', ad: 'Venüs', r: boy(6052), doku: 'venus', renk: '#d9b98a', hava: [1, 0.86, 0.6, 0.55] },
-  { id: 'Earth', ad: 'Dünya', r: boy(6371), doku: 'dunya', renk: '#2c5a92', hava: [0.35, 0.62, 1, 0.95], keskin: true },
-  { id: 'Moon', ad: 'Ay', r: boy(1737), doku: 'ay', renk: '#8c8a86', kabart: 1.5, keskin: true },
-  { id: 'Mars', ad: 'Mars', r: boy(3390), doku: 'mars', renk: '#b5613a', kabart: 0.7, hava: [0.95, 0.62, 0.42, 0.3], keskin: true },
-  { id: 'Jupiter', ad: 'Jüpiter', r: boy(69911), doku: 'jupiter', renk: '#c9a785', gaz: 1, keskin: true },
+  { id: 'Sun', ad: 'Güneş', r: 45, doku: 'gunes', renk: '#ffcf60', keskin: '4k' },
+  { id: 'Mercury', ad: 'Merkür', r: boy(2440), doku: 'merkur', renk: '#8f867c', kabart: 1.3, keskin: '4k' },
+  { id: 'Venus', ad: 'Venüs', r: boy(6052), doku: 'venus', renk: '#d9b98a', hava: [1, 0.86, 0.6, 0.55], keskin: '4k' },
+  { id: 'Earth', ad: 'Dünya', r: boy(6371), doku: 'dunya', renk: '#2c5a92', hava: [0.35, 0.62, 1, 0.95], keskin: '6k' },
+  { id: 'Moon', ad: 'Ay', r: boy(1737), doku: 'ay', renk: '#8c8a86', kabart: 1.5, keskin: '6k' },
+  { id: 'Mars', ad: 'Mars', r: boy(3390), doku: 'mars', renk: '#b5613a', kabart: 0.7, hava: [0.95, 0.62, 0.42, 0.3], keskin: '6k' },
+  { id: 'Jupiter', ad: 'Jüpiter', r: boy(69911), doku: 'jupiter', renk: '#c9a785', gaz: 1, keskin: '4k' },
   { id: 'Saturn', ad: 'Satürn', r: boy(58232), renk: '#dcc48f' },
   { id: 'Uranus', ad: 'Uranüs', r: boy(25362), doku: 'uranus', renk: '#a9dfe8', gaz: 1 },
   { id: 'Neptune', ad: 'Neptün', r: boy(24622), doku: 'neptun', renk: '#4f78dc', gaz: 1 },
@@ -74,7 +74,7 @@ export class Uzay {
   }
 
   kur() {
-    const kg = new THREE.SphereGeometry(1, 96, 64), bos = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); bos.needsUpdate = true;
+    const kg = new THREE.SphereGeometry(1, 160, 96), bos = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); bos.needsUpdate = true;
     for (const c of CISIM) {
       const o = { ...c, yer: new THREE.Vector3(), don: new THREE.Quaternion(), grup: new THREE.Group() };
       if (c.id === 'Saturn') {
@@ -138,25 +138,34 @@ export class Uzay {
     await Promise.all(CISIM.filter((c) => c.doku && !this.cisim.get(c.id).kucuk).map(async (c) => {
       const o = this.cisim.get(c.id);
       if (c.id === 'Earth') [o.u.uGece.value, o.u.uBulut.value] = await Promise.all([this.doku('dunya-gece'), this.doku('dunya-bulut')]);
-      o.kucuk = await this.doku(c.doku); if (o.keskinDurum !== 'var') o.u.uDoku.value = o.kucuk; o.u.uVar.value = 1;
+      o.kucuk = await this.doku(c.doku); o.u.uDoku.value = o.kucuk; o.u.uVar.value = 1;
     }).map((p) => p.catch((e) => { this.yuklendi = false; console.warn('gezegen görüntüsü gelmedi', e.message); })));
   }
   async doku(ad) {
     const c = await fetch(`gezegen/${ad}.webp`); if (!c.ok) throw new Error(ad + ' ' + c.status);
     const t = new THREE.Texture(await createImageBitmap(await c.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none' }));
-    t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true; return t;
+    t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; if (ad.startsWith('dunya-bulut')) t.format = THREE.RedFormat;   // tek renk: belleğin dörtte biri
+    t.needsUpdate = true; return t;
   }
-  /** Yakına gelince 4096 piksellik görüntü yüklenir, uzaklaşınca bellek boşaltılır. */
+  /** Yakına gelince 4-6 bin piksellik görüntüler yüklenir, uzaklaşınca bellek boşaltılır. */
   keskinlik(o, d) {
     if (!o.keskin || !o.kucuk) return;
     if (d < o.r * 14 && !o.keskinDurum) {
-      o.keskinDurum = 'geliyor';
-      this.doku(o.doku + '-4k').then((t) => { if (o.keskinDurum !== 'geliyor') { t.dispose(); return; } this.renderer.initTexture(t); o.buyuk = t; o.u.uDoku.value = t; o.u.uPx.value.set(1 / 2600, 1 / 1300); o.keskinDurum = 'var'; }, () => { o.keskinDurum = 'yok'; });
-    } else if (d > o.r * 40 && o.keskinDurum) {
-      if (o.buyuk) { o.u.uDoku.value = o.kucuk; o.u.uPx.value.set(1 / 1400, 1 / 700); o.buyuk.dispose(); o.buyuk.image.close?.(); o.buyuk = null; }
-      o.keskinDurum = '';
-    }
+      const no = (o.keskinNo = (o.keskinNo ?? 0) + 1); o.keskinDurum = 'geliyor'; o.buyuk = [];
+      const koy = (ad, u) => this.doku(ad).then((t) => {
+        if (no !== o.keskinNo) { t.dispose(); t.image.close?.(); return; }
+        this.renderer.initTexture(t); o.buyuk.push([u, u.value, t]); u.value = t; if (u === o.u.uDoku) { const g = t.image.width; o.u.uPx?.value.set(1.6 / g, 3.2 / g); }
+      });
+      // sırayla: hepsi birden yüklenirse kare takılır
+      (async () => { await koy(`${o.doku}-${o.keskin}`, o.u.uDoku); if (o.id === 'Earth') { await koy('dunya-bulut-4k', o.u.uBulut); await koy('dunya-gece-4k', o.u.uGece); } })()
+        .then(() => { if (no === o.keskinNo) o.keskinDurum = 'var'; }, () => { if (no === o.keskinNo) o.keskinDurum = 'yok'; });
+    } else if (d > o.r * 30 && o.keskinDurum) this.bulanik(o);
   }
+  bulanik(o) {
+    o.keskinNo++; o.keskinDurum = ''; for (const [u, eski, t] of o.buyuk ?? []) { u.value = eski; t.dispose(); t.image.close?.(); } o.buyuk = []; o.u.uPx?.value.set(1 / 1400, 1 / 700);
+  }
+  /** uzaydan çıkınca büyük görüntülerin belleği Dünya karolarına kalsın */
+  hafifle() { for (const o of this.cisim.values()) if (o.keskinDurum) this.bulanik(o); }
 
   hesapla(tarih) {
     const t = A.MakeTime(tarih), v = new THREE.Vector3(); this.t = t;

@@ -1,13 +1,13 @@
-// Gözlükte rahatlık ve güven: hareket ederken görüş kenarı kararır, sıçramalar kısa karartmayla olur, başladığın yerden
+// Gözlükte rahatlık ve güven: sıçramalar kısa karartmayla olur (uçarken kenar kararması yok, kullanıcı istemedi), başladığın yerden
 // uzaklaşırsan gerçek odan görünür. Bir de elindeki kumandalar ve tuş kartları (uzayda gerçek ellerini göremezsin).
 import * as THREE from 'three';
 const YT = 'system-ui, "Segoe UI", Roboto, sans-serif';
 export class Konfor {
   constructor(sahne) {
     const g = new THREE.SphereGeometry(0.4, 32, 24), vs = 'varying vec3 vO; void main(){ vO=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }';
-    this.u = { uAkis: { value: 0 }, uKara: { value: 0 } }; this.g = { uOda: { value: 0 } };
+    this.u = { uKara: { value: 0 } }; this.g = { uOda: { value: 0 } };
     this.perde = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: vs,
-      fragmentShader: 'uniform float uAkis,uKara; varying vec3 vO; void main(){ float a=acos(clamp(-normalize(vO).z,-1.,1.)); float s=mix(1.25,.62,uAkis); float k=smoothstep(s-.22,s+.08,a)*min(1.,uAkis*3.)*.94; gl_FragColor=vec4(0.,0.,0.,max(k,uKara)); }' }));
+      fragmentShader: 'uniform float uKara; void main(){ gl_FragColor=vec4(0.,0.,0.,uKara); }' }));
     // gerçek oda: önce çizilen her şeyi (saydamlık dahil) siler, altındaki kamera görüntüsü çıkar
     this.oda = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, uniforms: this.g, vertexShader: vs, blending: THREE.CustomBlending,
       blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, fragmentShader: 'uniform float uOda; void main(){ gl_FragColor=vec4(0.,0.,0.,uOda); }' }));
@@ -16,18 +16,22 @@ export class Konfor {
     // ayak altındaki sabit halka: bedene bir dayanak, aynı zamanda güvenli alan
     this.zemin = new THREE.Mesh(new THREE.RingGeometry(0.8, 0.83, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#8fc0ff', transparent: true, opacity: 0.45, depthTest: false, depthWrite: false }));
     this.zemin.renderOrder = 36; this.zemin.visible = false; sahne.add(this.zemin);
-    this.kenar = true; this.is = null; this.t = 0; this.akis = 0; this.merkez = new THREE.Vector3(); this.disarida = false;
+    // panel kapalıyken de görünsün: çubuklar halkanın dışında çalışmaz
+    const c = document.createElement('canvas'); c.width = 768; c.height = 96; const x = c.getContext('2d'); x.fillStyle = 'rgba(10,16,34,.88)'; x.beginPath(); x.roundRect(2, 2, 764, 92, 40); x.fill();
+    x.fillStyle = '#ffe2a8'; x.font = `600 40px ${YT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Uçmak için halkanın içine dön', 384, 50); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    this.uyari = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.07).translate(0, -0.3, -1.2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false })); this.uyari.renderOrder = 39; this.uyari.matrixAutoUpdate = false; this.uyari.frustumCulled = false; this.uyari.visible = false; sahne.add(this.uyari);
+    this.is = null; this.t = 0; this.merkez = new THREE.Vector3(); this.disarida = false;
   }
   /** Karart, tam karanlıkta fn'yi çalıştır, aç. Sürmekte olan varsa ikisi de aynı karanlıkta çalışır. */
   karart(fn) { if (this.is) { this.is.push(fn); return; } if (this.t > 0.95) { fn(); return; } this.is = [fn]; }
   ortala(bas) { this.merkez.copy(bas); this.zemin.position.set(bas.x, 0.01, bas.z); }
-  adim(dt, kafa, bas, akis, xr, ar, gezide) {
+  adim(dt, kafa, bas, xr, ar, gezide) {
     if (this.is) { this.t = Math.min(1, this.t + dt / 0.22); if (this.t >= 1) { const f = this.is; this.is = null; for (const q of f) q(); } } else this.t = Math.max(0, this.t - dt / 0.38);
-    this.akis += ((xr && this.kenar ? akis : 0) - this.akis) * (1 - Math.exp(-(akis > this.akis ? 9 : 4) * dt)); if (this.akis < 0.004) this.akis = 0;
-    this.u.uAkis.value = this.akis; this.u.uKara.value = this.t; const v = this.perde.visible = this.t > 0 || this.akis > 0;
+    this.u.uKara.value = this.t; const v = this.perde.visible = this.t > 0;
     const m = Math.hypot(bas.x - this.merkez.x, bas.z - this.merkez.z); this.disarida = xr && ar && gezide && m > (this.disarida ? 0.7 : 0.9);
     const o = this.g.uOda; o.value += ((this.disarida ? 0.85 : 0) - o.value) * (1 - Math.exp(-6 * dt)); this.oda.visible = o.value > 0.01; this.zemin.visible = xr && gezide;
-    for (const q of [this.perde, this.oda]) if (q.visible || v) { q.matrix.copy(kafa); q.matrixWorldNeedsUpdate = true; }
+    this.uyari.visible = this.disarida;
+    for (const q of [this.perde, this.oda, this.uyari]) if (q.visible || v) { q.matrix.copy(kafa); q.matrixWorldNeedsUpdate = true; }
   }
 }
 

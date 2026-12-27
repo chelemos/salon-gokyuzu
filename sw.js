@@ -1,8 +1,8 @@
 /* Salonda Gökyüzü: internetsiz açılış. Yeni sürümde SURUM artar. Sesler (Range isteği) karışılmadan ağdan gelir. */
-const SURUM = 'sg-0.2.0';
+const SURUM = 'sg-0.3.0';
 const DOSYALAR = ['./', 'index.html', 'manifest.webmanifest', 'lib/three.module.js', 'lib/three.core.js', 'js/astronomy.browser.min.js',
   'js/hikayeler.js', 'js/ana.js', 'js/gok.js', 'js/sahne.js', 'js/saturn.js', 'js/panel.js', 'js/anlatim.js',
-  'js/gezi.js', 'js/uzay.js', 'js/dunya.js', 'js/isci.js', 'js/istasyon.js', 'js/derin.js', 'js/konfor.js', 'js/yerler.js',
+  'js/gezi.js', 'js/uzay.js', 'js/dunya.js', 'js/isci.js', 'js/sikistir.js', 'js/istasyon.js', 'js/derin.js', 'js/konfor.js', 'js/yerler.js',
   'lib/loaders/GLTFLoader.js', 'lib/utils/BufferGeometryUtils.js', 'lib/utils/SkeletonUtils.js', 'veri/yildizlar.json',
   'veri/takimyildizlar.json', 'veri/samanyolu.json', 'veri/derin.json', 'ikon/ikon-180.png', 'ikon/ikon-192.png', 'ikon/ikon-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(SURUM).then((c) => c.addAll(DOSYALAR)).then(() => self.skipWaiting())));

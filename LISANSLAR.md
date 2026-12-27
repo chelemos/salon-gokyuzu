@@ -15,7 +15,8 @@
 
 | Ne | Kaynak | Lisans |
 |---|---|---|
-| Uydu görüntüsü | Sentinel-2 cloudless 2020, EOX IT Services GmbH — s2maps.eu (değiştirilmiş Copernicus Sentinel verisi 2020) | **CC BY-NC-SA 4.0**, ticari olmayan |
+| Yakın uydu görüntüsü | Powered by [Esri](https://www.esri.com) — World Imagery. Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community | Esri kullanım koşulları; kaynak gösterilerek, ticari olmayan. Karolar kullanıcının tarayıcısından anlık istenir, sitede saklanmaz | (çevrimiçi) |
+| Uzaktan uydu görüntüsü | Sentinel-2 cloudless 2020, EOX IT Services GmbH — s2maps.eu (değiştirilmiş Copernicus Sentinel verisi 2020) | **CC BY-NC-SA 4.0**, ticari olmayan |
 | Yükseklik | Terrain Tiles (AWS Open Data; Mapzen, SRTM, GMTED, ETOPO1 ve ötekiler) | kaynağına göre, atıfla |
 | Yollar, binalar, yer adları | © OpenStreetMap katkıcıları; OpenFreeMap, OpenMapTiles | ODbL / CC BY |
 | Yer arama | Nominatim, OpenStreetMap | ODbL; en çok saniyede bir istek |

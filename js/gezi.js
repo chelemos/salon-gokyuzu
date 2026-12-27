@@ -33,7 +33,7 @@ export class Gezi {
     this.istNo++; this.araNo++;   // yoldaki istasyon modeli ya da arama artık bizi başka yere çekmesin
     this.konfor.karart(() => {
       const b = this.b; this.yer = yer; this.dunya.oto = null; this.dunya.hiz = [0, 0, 0]; this.menu = 'ana'; this.secili = null; this.haber = ''; this.derin.kapat(); b.sus();
-      ortak.uUzay.value = +(yer !== 'salon'); this.uzay.kok.visible = yer === 'uzay'; this.ist.kok.visible = this.ist.isik.visible = yer === 'istasyon'; this.derin.kok.visible = yer === 'uzay' || yer === 'istasyon';
+      ortak.uUzay.value = +(yer !== 'salon'); this.uzay.kok.visible = yer === 'uzay'; if (yer !== 'uzay') this.uzay.hafifle(); this.ist.kok.visible = this.ist.isik.visible = yer === 'istasyon'; this.derin.kok.visible = yer === 'uzay' || yer === 'istasyon';
       const d = yer === 'dunya' || yer === 'istasyon'; if (d !== this.dunya.kok.visible) this.dunya.ac(d); this.dunya.duz = yer === 'istasyon'; this.dunya.H0 = yer === 'istasyon' ? 400 : 20; this.dunya.yorunge = yer === 'istasyon';
       this.konfor.ortala(b.bas); this.kartSure = 40; b.kipDegisti(yer); b.kamera.near = yer === 'dunya' ? 0.08 : yer === 'salon' ? 0.03 : 0.05; b.kamera.far = yer === 'dunya' ? 150000 : yer === 'salon' ? 200 : 9000; b.kamera.updateProjectionMatrix();
       fn?.(); b.yenile();
@@ -45,7 +45,7 @@ export class Gezi {
   salona() { this.gec('salon'); }
   dunyayaIn(la, lo, h = 6e6) {
     this.kur(); const y = this.b.gok.yer; la ??= y.enlem; lo ??= y.boylam;
-    this.gec('dunya', async () => { this.dunya.kur(null); this.geceDoku(); this.dunya.koy(la, lo, h, { bas: this.b.bas, yon: this.b.basYon }); if (!this.dunya.kure) this.kureKur(); this.b.anlat(this.dunyaGordu || !this.b.xr ? '' : 'dunya'); this.dunyaGordu = true; });
+    this.gec('dunya', async () => { this.dunya.kur(this.b.renderer); this.geceDoku(); this.dunya.koy(la, lo, h, { bas: this.b.bas, yon: this.b.basYon }); if (!this.dunya.kure) this.kureKur(); this.b.anlat(this.dunyaGordu || !this.b.xr ? '' : 'dunya'); this.dunyaGordu = true; });
   }
   geceDoku() { this.gece ??= this.uzay.doku('dunya-gece').then((t) => { this.dunya.geceKoy(t); }, () => { this.gece = null; }); }
   kureKur() {
@@ -55,13 +55,13 @@ export class Gezi {
     }, () => {});
   }
   istasyona(id) {
-    this.kur(); this.tamamla(); if (this.haber.startsWith(ARAC[id].ad)) return; const no = ++this.istNo; this.haber = `${ARAC[id].ad} hazırlanıyor…`; this.b.yenile(); this.dunya.kur(null); this.geceDoku(); if (!this.dunya.kure) this.kureKur();
+    this.kur(); this.tamamla(); if (this.haber.startsWith(ARAC[id].ad)) return; const no = ++this.istNo; this.haber = `${ARAC[id].ad} hazırlanıyor…`; this.b.yenile(); this.dunya.kur(this.b.renderer); this.geceDoku(); if (!this.dunya.kure) this.kureKur();
     this.ist.yukle(id).then((v) => { if (no === this.istNo) this.gec('istasyon', () => { this.ist.tak(v); this.ist.basla(this.b.bas, this.b.basYon); this.b.anlat(id); }); }, (e) => { console.warn('istasyon', e); if (no !== this.istNo) return; this.haber = 'Model yüklenemedi. İnternet bağlantını denetle.'; this.b.yenile(); });
   }
 
   // ---- panel
   durum() {
-    const b = this.b, y = this.yer, ortakD = [...(b.xr ? [{ id: 'kenar', ad: 'Rahat görüş', secili: this.konfor.kenar }, { id: 'tuslar', ad: this.kart ? 'Tuşları gizle' : 'Tuşlar', secili: this.kart }] : []), { id: 'ses', ad: b.sesAcik() ? 'Sesi kapat' : 'Sesi aç' }, { id: 'salon', ad: 'Salona dön' }];
+    const b = this.b, y = this.yer, ortakD = [...(b.xr ? [{ id: 'tuslar', ad: this.kart ? 'Tuşları gizle' : 'Tuşlar', secili: this.kart }] : []), { id: 'ses', ad: b.sesAcik() ? 'Sesi kapat' : 'Sesi aç' }, { id: 'salon', ad: 'Salona dön' }];
     const uyari = this.konfor.disarida ? 'Başladığın yerden uzaklaştın, odan görünüyor. Halkanın içine dön. ' : this.haber ? this.haber + ' ' : '';
     if (this.menu === 'yerler' || this.menu === 'iller') {
       const l = this.menu === 'yerler' ? GEZ : IL, n = 12, s = Math.ceil(l.length / n); this.sayfa = (this.sayfa + s) % s;
@@ -78,10 +78,10 @@ export class Gezi {
     }
     if (y === 'istasyon') {
       const k = this.ist.id, [la, lo] = enBoy(this.dunya.C), s = this.secili;
-      return { baslik: s ? s.ad : ARAC[k].ad, alt: s ? (s.tur === 'yildiz' ? 'Yıldız' : 'Takımyıldız') : `Altındaki yer: ${koord(la, lo)} · yükseklik ${metre(this.dunya.boy)} · hız saatte ${sayi(Math.round(((this.ist.surat ?? 0) * 3.6) / 100) * 100)} km`, metin: uyari + (this.ist.yaklasik ? 'Güncel yörünge alınamadı, yer yaklaşık. ' : '') + (s ? b.yazi(s) : METIN[k]) + ' ' + KAYNAK + '.', dugmeler: [{ id: k === 'iss' ? 'hubble' : 'iss', ad: k === 'iss' ? 'Hubble\'a git' : 'İstasyona git' }, { id: 'altin', ad: 'Aşağıya in' }, { id: 'uzayadon', ad: 'Uzaya dön' }, { id: 'derin', ad: 'Bulutsular' }, { id: 'gercek', ad: 'Gerçek ışık', secili: this.dunya.gercek }, ...ortakD] };
+      return { baslik: s ? s.ad : ARAC[k].ad, alt: s ? (s.tur === 'yildiz' ? 'Yıldız' : 'Takımyıldız') : `Altındaki yer: ${koord(la, lo)} · yükseklik ${metre(this.dunya.boy)} · hız saatte ${sayi(Math.round(((this.ist.surat ?? 0) * 3.6) / 100) * 100)} km`, metin: uyari + (this.ist.yaklasik ? 'Güncel yörünge alınamadı, yer yaklaşık. ' : '') + (s ? b.yazi(s) : METIN[k]), kaynak: KAYNAK, dugmeler: [{ id: k === 'iss' ? 'hubble' : 'iss', ad: k === 'iss' ? 'Hubble\'a git' : 'İstasyona git' }, { id: 'altin', ad: 'Aşağıya in' }, { id: 'uzayadon', ad: 'Uzaya dön' }, { id: 'derin', ad: 'Bulutsular' }, { id: 'gercek', ad: 'Gerçek ışık', secili: this.dunya.gercek }, ...ortakD] };
     }
     const d = this.dunya, ag = d.hataSay > 6 ? 'Harita gelmiyor, internet bağlantını denetle. ' : '';
-    return { baslik: d.yakinAd && d.h < 60000 ? d.yakinAd : 'Dünya', alt: `${koord(d.la ?? 0, d.lo ?? 0)} · yerden ${metre(d.h)}`, metin: uyari + ag + (b.xr ? METIN.dunya : METIN.dunyaE) + ' ' + KAYNAK + '.', dugmeler: [{ id: 'yerler', ad: 'Yerler' }, { id: 'iller', ad: '81 il' }, { id: 'ara', ad: 'Yer ara' }, { id: 'evim', ad: 'Bulunduğum yer' }, { id: 'yerein', ad: d.h > 30 ? 'Yere in' : 'Havalan' }, { id: 'kusbakisi', ad: 'Yukarı çık' }, { id: 'adlar', ad: 'Yer adları', secili: d.adAcik }, { id: 'gercek', ad: 'Gerçek ışık', secili: d.gercek }, { id: 'iss', ad: 'İstasyon' }, { id: 'uzayadon', ad: 'Uzaya dön' }, ...ortakD] };
+    return { baslik: d.yakinAd && d.h < 60000 ? d.yakinAd : 'Dünya', alt: `${koord(d.la ?? 0, d.lo ?? 0)} · yerden ${metre(d.h)}`, metin: uyari + ag + (b.xr ? METIN.dunya : METIN.dunyaE), kaynak: KAYNAK, dugmeler: [{ id: 'yerler', ad: 'Yerler' }, { id: 'iller', ad: '81 il' }, { id: 'ara', ad: 'Yer ara' }, { id: 'evim', ad: 'Bulunduğum yer' }, { id: 'yerein', ad: d.h > 30 ? 'Yere in' : 'Havalan' }, { id: 'kusbakisi', ad: 'Yukarı çık' }, { id: 'adlar', ad: 'Yer adları', secili: d.adAcik }, { id: 'gercek', ad: 'Gerçek ışık', secili: d.gercek }, { id: 'iss', ad: 'İstasyon' }, { id: 'uzayadon', ad: 'Uzaya dön' }, ...ortakD] };
   }
   /** yoldaki istasyon modeli ya da arama sonucu artık geçersiz */
   vazgec() { this.istNo++; this.araNo++; this.haber = ''; }
@@ -103,7 +103,6 @@ export class Gezi {
     else if (id === 'altin') { const [la, lo] = enBoy(d.C); this.dunyayaIn(la, lo, 3e5); }
     else if (id === 'iss' || id === 'hubble') this.istasyona(id);
     else if (id === 'cizgi') this.cizgi = !this.cizgi;
-    else if (id === 'kenar') this.konfor.kenar = !this.konfor.kenar;
     else if (id === 'tuslar') { this.kart = !this.kart; this.kartSure = this.kart ? 1e9 : 0; }
     else if (id === 'ses') b.sesDegis();
     else if (id === 'gercek') { d.gercek = !d.gercek; this.gunT = -9; }
@@ -131,9 +130,9 @@ export class Gezi {
   }
 
   kartlar() {
-    if (this.yer === 'salon') return { sol: [['Çubuk ↑', 'uzaya çık'], ['Çubuk ← →', 'zamanı akıt'], ['Tetik', 'seç'], ['Kavrama', 'tut'], ['Y', 'panel']], sag: [['Çubuk ↑', this.b.saturnVar() ? 'Satürn büyüsün' : 'uzaya çık'], ['Tetik', 'seç'], ['Kavrama', 'tut'], ['B', 'panel']], el: [['Parmak birleştir', 'seç, tut'], ['Panelde', '"Uzaya çık"']] };
+    if (this.yer === 'salon') return { sol: [['Çubuk ↑', 'uzaya çık'], ['Çubuk ← →', 'zamanı akıt'], ['Tetik', 'seç'], ['Kavrama', 'tut'], ['☰ ya da Y', 'panel aç, kapat']], sag: [['Çubuk ↑', this.b.saturnVar() ? 'Satürn büyüsün' : 'uzaya çık'], ['Tetik', 'seç'], ['Kavrama', 'tut'], ['B', 'panel aç, kapat']], el: [['Parmak birleştir', 'seç, tut'], ['Panelde', '"Uzaya çık"']] };
     const git = this.yer === 'uzay' ? 'seç, oraya git' : this.yer === 'dunya' ? 'gösterdiğin yere git' : 'seç';
-    return { sol: [['Çubuk ↑ ↓', 'baktığın yöne uç'], ['Çubuk ← →', 'yana kay'], ['Tetik', git], ['X', 'basılı tut: hızlan'], ['Y', 'panel']], sag: [['Çubuk ↑ ↓', 'yüksel, alçal'], ['Çubuk ← →', 'dön'], ['Tetik', git], ['Kavrama', 'gösterdiğin yöne uç'], ['A · B', 'hızlan · panel']], el: [['Kısa birleştir', git], ['Birleşik tut', 'gösterdiğin yöne uç']] };
+    return { sol: [['Çubuk ↑ ↓', 'baktığın yöne uç'], ['Çubuk ← →', 'yana kay'], ['Tetik', git], ['X', 'basılı tut: hızlan'], ['☰ ya da Y', 'panel aç, kapat']], sag: [['Çubuk ↑ ↓', 'yüksel, alçal'], ['Çubuk ← →', 'dön'], ['Tetik', git], ['Kavrama', 'gösterdiğin yöne uç'], ['A · B', 'hızlan · panel aç']], el: [['Kısa birleştir', git], ['Birleşik tut', 'gösterdiğin yöne uç']] };
   }
 
   // ---- girdi
@@ -165,7 +164,9 @@ export class Gezi {
   oku(dt) {
     const b = this.b, s = { ileri: 0, yan: 0, dik: 0, hizli: 1, yon: b.basYon }, eg = (x) => (Math.abs(x) < 0.15 ? 0 : Math.sign(x) * ((Math.abs(x) - 0.15) / 0.85) ** 1.5);
     for (const e of b.eller) {
-      if (!e.kaynak || !e.c.visible) { e.ucuyor = 0; continue; } const gp = e.kaynak.gamepad;
+      if (!e.kaynak || !e.c.visible || e.panelde) { e.ucuyor = 0; continue; } const gp = e.kaynak.gamepad;
+      // paneli bırakan el, kavramayı ve çubuğu da bırakana kadar uçurmaz
+      if (e.kilit) { if (gp && !e.kaynak.hand && (gp.buttons[1]?.pressed || Math.abs(gp.axes[2] ?? 0) > 0.15 || Math.abs(gp.axes[3] ?? 0) > 0.15)) continue; e.kilit = false; }
       if (e.kaynak.hand) { if (e.ucuyor && this.zaman > e.ucuyor) { s.ileri = 1; s.yon = e.d; } continue; }
       if (!gp) continue; const x = gp.axes[2] ?? 0, y = gp.axes[3] ?? 0;
       if (gp.buttons[4]?.pressed) s.hizli = 3;
@@ -185,17 +186,17 @@ export class Gezi {
 
   // ---- her kare; salonda da çalışır (kartlar, karartma)
   adim(dt, kafa) {
-    const b = this.b, tarih = b.gok.tarih; this.zaman += dt; let akis = 0;
+    const b = this.b, tarih = b.gok.tarih; this.zaman += dt;
     if (this.gezide) {
       const s = this.oku(dt), v = this.istek.copy(s.yon).multiplyScalar(s.ileri), sag = _v.copy(b.basYon).setY(0).normalize().cross(YUKARI); v.addScaledVector(sag, s.yan); v.y += s.dik; v.multiplyScalar(s.hizli);
       if (this.konfor.disarida) { v.set(0, 0, 0); s.ileri = s.yan = s.dik = 0; }
       if (this.yer === 'uzay') {
         if (this.zaman - this.uzay.sonHesap > 2) { this.uzay.sonHesap = this.zaman; if (!this.uzay.oto) this.uzay.hesapla(tarih); }
-        this.uzay.cizgi = this.cizgi; akis = this.uzay.guncelle(dt, b.bas, b.basYon, v, (f) => this.konfor.karart(f)); this.yildizM.copy(this.uzay.yildizM);
+        this.uzay.cizgi = this.cizgi; this.uzay.guncelle(dt, b.bas, b.basYon, v, (f) => this.konfor.karart(f)); this.yildizM.copy(this.uzay.yildizM);
       } else {
-        if (this.yer === 'istasyon') akis = this.ist.guncelle(dt, b.bas, v, this.dunya, tarih);
+        if (this.yer === 'istasyon') this.ist.guncelle(dt, b.bas, v, this.dunya, tarih);
         if (this.zaman - (this.gunT ?? -9) > 5) { this.gunT = this.zaman; this.dunyaE = eksenler('Earth', A.MakeTime(tarih)); this.dunyaE4 = this.dunyaE.clone().transpose(); const e = A.GeoVector('Sun', tarih, true), g = _v.set(e.x, e.y, e.z).normalize().applyMatrix4(this.dunyaE4); this.dunya.gunduzYon = [g.x, g.y, g.z]; }
-        const q = this.dunya.guncelle(dt, b.bas, s.yon, s, s.hizli); if (this.yer === 'dunya') akis = q; else this.ist.isikla(this.dunya);
+        this.dunya.guncelle(dt, b.bas, s.yon, s, s.hizli, b.basYon); if (this.yer === 'istasyon') this.ist.isikla(this.dunya);
         // EQJ -> ECEF -> oda
         const { r, y, f } = this.dunya.B; this.yildizM.set(r[0], r[1], r[2], 0, y[0], y[1], y[2], 0, -f[0], -f[1], -f[2], 0, 0, 0, 0, 1).multiply(this.dunyaE4);
         if (this.yer === 'dunya' && this.dunya.boy > 1.5e7 && s.dik > 0.5) { this.uzakT = (this.uzakT ?? 0) + dt; if (this.uzakT > 0.6) { this.uzakT = 0; this.uzayaCik('Earth'); } } else this.uzakT = 0;
@@ -206,11 +207,11 @@ export class Gezi {
     this.kartSure -= dt; const kart = b.xr && this.kart && this.kartSure > 0;
     for (const g of this.gorunum) g.adim(b.bas, kart ? this.kartlar() : null, this.gezide);
     if (this.kart && this.kartSure <= 0 && this.kartSure + dt > 0) { this.kart = false; b.yenile(); }
-    const di = this.konfor.disarida; this.konfor.adim(dt, kafa, b.bas, akis, b.xr, b.ar, this.gezide); if (di !== this.konfor.disarida) b.yenile();
+    const di = this.konfor.disarida; this.konfor.adim(dt, kafa, b.bas, b.xr, b.ar, this.gezide); if (di !== this.konfor.disarida) b.yenile();
   }
   /** görünüm yeniden ortalandı: aynı yerde kal */
   yenidenOrtala() { const b = this.b; this.konfor.ortala(b.bas); for (const q of [this.uzay, this.ist]) q?.A.copy(b.bas); this.dunya?.A.copy(b.bas); }
-  bitir() { this.istNo++; this.araNo++; this.haber = ''; if (!this.uzay) return; if (this.gezide) { this.dunya.ac(false); this.uzay.kok.visible = this.ist.kok.visible = this.ist.isik.visible = this.derin.kok.visible = false; this.derin.kapat(); ortak.uUzay.value = 0; this.yer = 'salon'; this.menu = 'ana'; const k = this.b.kamera; k.near = 0.03; k.far = 200; k.updateProjectionMatrix(); this.b.kipDegisti('salon'); } this.konfor.is = null; this.konfor.t = 0; }
+  bitir() { this.istNo++; this.araNo++; this.haber = ''; if (!this.uzay) return; if (this.gezide) { this.dunya.ac(false); this.uzay.hafifle(); this.uzay.kok.visible = this.ist.kok.visible = this.ist.isik.visible = this.derin.kok.visible = false; this.derin.kapat(); ortak.uUzay.value = 0; this.yer = 'salon'; this.menu = 'ana'; const k = this.b.kamera; k.near = 0.03; k.far = 200; k.updateProjectionMatrix(); this.b.kipDegisti('salon'); } this.konfor.is = null; this.konfor.t = 0; }
 }
 const koord = (la, lo) => `${Math.abs(la).toFixed(2).replace('.', ',')}° ${la < 0 ? 'güney' : 'kuzey'}, ${Math.abs(lo).toFixed(2).replace('.', ',')}° ${lo < 0 ? 'batı' : 'doğu'}`, _v = new THREE.Vector3();
 

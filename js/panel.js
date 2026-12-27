@@ -8,16 +8,21 @@ export class Panel extends THREE.Mesh {
     const c = document.createElement('canvas'); c.width = G; c.height = Y;
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     super(new THREE.PlaneGeometry(EN, (EN * Y) / G), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
-    this.x = c.getContext('2d'); this.t = t; this.kutular = []; this.ustunde = null; this.durum = null;
+    this.x = c.getContext('2d'); this.t = t; this.kutular = []; this.ustunde = null; this.durum = null; this.tutamak = 0;   // 0 boşta, 1 üstünde, 2 tutuluyor
     this.renderOrder = 15;   // gökten sonra, Satürn'den önce: halkası panelin önündeyken doğru örtsün
     this.visible = false;
   }
-  goster(d) { this.durum = d; this.ciz(); }
+  /** Tuval yüklemesi pahalı: yalnız görünürken ve değişince çizilir. */
+  goster(d) { this.durum = d; if (!this.visible) return; const k = JSON.stringify(d); if (k !== this.son) { this.son = k; this.ciz(); } }
+  ac(a) { this.visible = a; this.son = ''; if (a && this.durum) this.goster(this.durum); }
+  tut(n) { if (n !== this.tutamak) { this.tutamak = n; this.ciz(); } }
   ciz() {
     const { x, durum: d } = this; if (!d) return;
     x.clearRect(0, 0, G, Y);
     x.fillStyle = 'rgba(10,16,34,.93)'; x.beginPath(); x.roundRect(4, 4, G - 8, Y - 8, 48); x.fill();
     x.strokeStyle = 'rgba(140,175,255,.35)'; x.lineWidth = 3; x.stroke();
+    // tutamak: buradan (ya da düğme olmayan her yerden) tutup taşınır
+    x.fillStyle = ['rgba(159,182,232,.5)', '#9fc0ff', '#ffce7a'][this.tutamak]; x.beginPath(); x.roundRect(G / 2 - 130, 20, 260, 16, 8); x.fill();
     x.textBaseline = 'alphabetic'; x.textAlign = 'left';
     x.fillStyle = '#ffe2a8'; x.font = `700 62px ${YT}`; x.fillText(d.baslik, 56, 96);
     // alt satır (hak satırları uzun olabilir) kesilmez: önce küçülür, sonra bölünür
@@ -26,10 +31,12 @@ export class Panel extends THREE.Mesh {
     x.fillStyle = '#eef3ff';
     const sutun = 4, gen = (G - 56 * 2 - 18 * (sutun - 1)) / sutun, satir = Math.ceil(d.dugmeler.length / sutun), yuk = satir > 3 ? 80 : 92;
     const ust = Y - 48 - satir * yuk - (satir - 1) * 18;
+    // kaynak ve hak satırı: düğmelerin hemen üstünde, küçük
+    let ka = 0; if (d.kaynak) { x.font = `400 19px ${YT}`; x.fillStyle = '#8c9fc9'; const s = this.sar(d.kaynak, G - 112); ka = s.length * 24 + 14; s.forEach((q, i) => x.fillText(q, 56, ust - ka + 14 + i * 24)); x.fillStyle = '#eef3ff'; }
     // yazı sığana kadar küçülür
     let boy = 38, sat;
     do { boy -= 2; x.font = `400 ${boy}px ${YT}`; sat = this.sar(d.metin, G - 112); }
-    while (sat.length * boy * 1.36 > ust - 190 - ek && boy > 20);
+    while (sat.length * boy * 1.36 > ust - 190 - ek - ka && boy > 20);
     sat.forEach((s, i) => x.fillText(s, 56, 200 + ek + i * boy * 1.36));
     this.kutular = d.dugmeler.map((b, i) => {
       const k = { b, x: 56 + (i % sutun) * (gen + 18), y: ust + Math.floor(i / sutun) * (yuk + 18), g: gen, h: yuk };

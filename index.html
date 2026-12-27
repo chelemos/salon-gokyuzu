@@ -20,7 +20,7 @@ button:hover{background:#3a559f}button.secili{background:#8a5a1e}button:focus-vi
 #ust h1{font-size:19px;margin:0 auto 0 0;text-shadow:0 1px 8px #000}
 #gir{background:#e08a2b;font-size:18px;padding:12px 20px}#gir:hover{background:#f09c3e}
 #panel{position:fixed;left:calc(14px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:min(440px,calc(100vw - 28px));max-height:56dvh;overflow:auto;background:rgba(10,16,34,.9);border:1px solid rgba(140,175,255,.3);border-radius:18px;padding:14px 16px}
-#panel h2{margin:0;font-size:21px;color:#ffe2a8}#panel small{color:#9fb6e8}#panel p{margin:8px 0 12px}
+#panel h2{margin:0;font-size:21px;color:#ffe2a8}#panel small{color:#9fb6e8}#panel p{margin:8px 0 12px}#panel #kaynak{margin:10px 0 0;font-size:11.5px;line-height:1.35;color:#8c9fc9}
 #dugmeler{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}#dugmeler button{padding:9px 6px;font-size:14px}
 #panel a{display:inline-block;margin-top:10px;font-size:13px;color:#9fb6e8}
 #pad{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,64px);gap:8px}#pad button{height:56px;padding:0;font-size:13px;background:rgba(34,49,92,.85);touch-action:none;user-select:none;-webkit-user-select:none}
@@ -37,7 +37,7 @@ button:hover{background:#3a559f}button.secili{background:#8a5a1e}button:focus-vi
 <body>
 <div id="ust"><h1>Salonda Gökyüzü</h1><button id="konum">Konum: Ankara</button><button id="gir" hidden>Gözlükle gir</button></div>
 <div id="etiket" hidden></div>
-<section id="panel" hidden><h2></h2><small></small><p></p><div id="dugmeler"></div><a href="LISANSLAR.md">Kaynaklar ve lisanslar</a></section>
+<section id="panel" hidden><h2></h2><small></small><p></p><div id="dugmeler"></div><p id="kaynak" hidden></p><a href="LISANSLAR.md">Kaynaklar ve lisanslar</a></section>
 <div id="pad" hidden><button data-yon="yuksel">Yüksel</button><button data-yon="ileri">İleri</button><button data-yon="hizli">Hızlı</button><button data-yon="solaDon" aria-label="Sola dön">⟲</button><button data-yon="geri">Geri</button><button data-yon="sagaDon" aria-label="Sağa dön">⟳</button><button data-yon="alcal">Alçal</button><button data-yon="sol">Sola</button><button data-yon="sag">Sağa</button></div>
 <form id="ara" hidden><input type="search" enterkeyhint="search" placeholder="Yer ara…" aria-label="Yer ara"><button>Git</button></form>
 <div id="hata" role="status">Yıldızlar yükleniyor…</div>
