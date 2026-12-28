@@ -33,16 +33,18 @@ export class Panel extends THREE.Mesh {
     const ust = Y - 48 - satir * yuk - (satir - 1) * 18;
     // kaynak ve hak satırı: düğmelerin hemen üstünde, küçük
     let ka = 0; if (d.kaynak) { x.font = `400 19px ${YT}`; x.fillStyle = '#8c9fc9'; const s = this.sar(d.kaynak, G - 112); ka = s.length * 24 + 14; s.forEach((q, i) => x.fillText(q, 56, ust - ka + 14 + i * 24)); x.fillStyle = '#eef3ff'; }
+    // fotoğraf varsa sağda durur, yazı solunda akar
+    let en = G - 112; const r = d.foto && this.resimAl(d.foto); if (r) { const by = ust - 186 - ek - ka, o = r.width / r.height, bw = Math.min(430, by * o), w = bw, h = bw / o; x.save(); x.beginPath(); x.roundRect(G - 56 - w, 172 + ek, w, h, 20); x.clip(); x.drawImage(r, G - 56 - w, 172 + ek, w, h); x.restore(); en -= w + 34; }
     // yazı sığana kadar küçülür
     let boy = 38, sat;
-    do { boy -= 2; x.font = `400 ${boy}px ${YT}`; sat = this.sar(d.metin, G - 112); }
+    do { boy -= 2; x.font = `400 ${boy}px ${YT}`; sat = this.sar(d.metin, en); }
     while (sat.length * boy * 1.36 > ust - 190 - ek - ka && boy > 20);
     sat.forEach((s, i) => x.fillText(s, 56, 200 + ek + i * boy * 1.36));
     this.kutular = d.dugmeler.map((b, i) => {
       const k = { b, x: 56 + (i % sutun) * (gen + 18), y: ust + Math.floor(i / sutun) * (yuk + 18), g: gen, h: yuk };
       const u = this.ustunde === b.id;
       x.fillStyle = u ? '#5b86f0' : b.secili ? '#8a5a1e' : '#22315c';
-      x.beginPath(); x.roundRect(k.x, k.y, k.g, k.h, 24); x.fill();
+      x.beginPath(); x.roundRect(k.x, k.y, k.g, k.h, 24); x.fill(); if (b.renk) { x.strokeStyle = b.renk; x.lineWidth = 3; x.stroke(); }
       x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
       let f = 33; do { x.font = `600 ${f--}px ${YT}`; } while (x.measureText(b.ad).width > gen - 20);
       x.fillText(b.ad, k.x + gen / 2, k.y + yuk / 2 + 2);
@@ -51,9 +53,16 @@ export class Panel extends THREE.Mesh {
     this.t.needsUpdate = true;
   }
   sar(m, en) {
+    if (m.includes('\n')) return m.split('\n').flatMap((q) => this.sar(q, en));
     const c = []; let s = '';
     for (const k of m.split(' ')) { if (this.x.measureText(s + ' ' + k).width > en && s) { c.push(s); s = k; } else s = s ? s + ' ' + k : k; }
     if (s) c.push(s); return c;
+  }
+  /** Vikipedi fotoğrafı: gelince panel yeniden çizilir, yalnız sonuncusu bellekte durur */
+  resimAl(url) {
+    if (this.resim?.url === url) return this.resim.g; this.resim?.g?.close?.(); const k = (this.resim = { url, g: null });
+    fetch(url, { signal: AbortSignal.timeout(12000) }).then((c) => (c.ok ? c.blob() : Promise.reject(c.status))).then((b) => createImageBitmap(b)).then((g) => { if (this.resim !== k) { g.close(); return; } k.g = g; if (this.visible && this.durum?.foto === url) this.ciz(); }).catch(() => {});
+    return null;
   }
   /** raycast sonucundan düğme */
   dugme(uv) {

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { yazi } from './sahne.js';
 import { Saturn } from './saturn.js';
+import { GLTFLoader } from '../lib/loaders/GLTFLoader.js';
 const A = window.Astronomy, D = Math.PI / 180, YUKARI = new THREE.Vector3(0, 1, 0);
 const boy = (km) => 6.5 * (km / 6371) ** 0.55, YOR = (au) => 200 * au ** 0.55;
 
@@ -17,8 +18,16 @@ export const CISIM = [
   { id: 'Saturn', ad: 'Satürn', r: boy(58232), renk: '#dcc48f' },
   { id: 'Uranus', ad: 'Uranüs', r: boy(25362), doku: 'uranus', renk: '#a9dfe8', gaz: 1 },
   { id: 'Neptune', ad: 'Neptün', r: boy(24622), doku: 'neptun', renk: '#4f78dc', gaz: 1 },
+  { id: 'Pluto', ad: 'Plüton', r: boy(1188), doku: 'pluto', renk: '#b99878', kabart: 0.6 },
 ];
-const UYDU = [['io', 'İo', 1822, '#e8d06a'], ['europa', 'Europa', 1561, '#dcd3c2'], ['ganymede', 'Ganymede', 2634, '#9c8d7c'], ['callisto', 'Kallisto', 2410, '#6f6459']];
+// Jüpiter'in dördünün yeri hesaplanır; ötekiler ana gezegenin ekvator düzleminde, gerçek dolanma süreleriyle (evreleri yaklaşık)
+export const UYDU = [
+  { k: 'io', ad: 'İo', km: 1822, renk: '#c9b35a', ana: 'Jupiter' }, { k: 'europa', ad: 'Europa', km: 1561, renk: '#dcd3c2', ana: 'Jupiter' }, { k: 'ganymede', ad: 'Ganymede', km: 2634, renk: '#9c8d7c', ana: 'Jupiter' }, { k: 'callisto', ad: 'Kallisto', km: 2410, renk: '#6f6459', ana: 'Jupiter' },
+  { k: 'enceladus', ad: 'Enceladus', km: 252, renk: '#e6eef2', ana: 'Saturn', gun: 1.370218, uz: 2.75, faz: 0.55 }, { k: 'titan', ad: 'Titan', km: 2575, renk: '#d69a46', ana: 'Saturn', gun: 15.945421, uz: 4.1, faz: 0.45, hava: [1, 0.72, 0.36, 0.75] },
+  { k: 'triton', ad: 'Triton', km: 1353, renk: '#c9b8b0', ana: 'Neptune', gun: -5.876854, uz: 3.1, faz: 0.2 }, { k: 'charon', ad: 'Charon', km: 606, renk: '#9a948e', ana: 'Pluto', gun: 6.387221, uz: 4.2, faz: 0.6 },
+];
+/** Uzay araçları: 3B model yanına gidince yüklenir. yer(t): uzaydaki yeri; boy: ekrandaki uzunluğu */
+export const ARACLAR = [{ k: 'webb', ad: 'Webb Teleskobu', boy: 5, r: 2.4 }, { k: 'voyager', ad: 'Voyager 1', boy: 6, r: 2.4 }];
 
 const VS = `varying vec2 vUv; varying vec3 vO,vG; void main(){ vUv=uv; vO=position; vG=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
 const FS = `uniform sampler2D uDoku,uGece,uBulut; uniform vec3 uL,uRenk; uniform vec4 uHava; uniform float uVar,uDunya,uKabart,uGaz,uKay; uniform vec2 uPx;
@@ -74,7 +83,7 @@ export class Uzay {
   }
 
   kur() {
-    const kg = new THREE.SphereGeometry(1, 160, 96), bos = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); bos.needsUpdate = true;
+    const kg = new THREE.SphereGeometry(1, 160, 96), bos = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); bos.needsUpdate = true; this.bos = bos;
     for (const c of CISIM) {
       const o = { ...c, yer: new THREE.Vector3(), don: new THREE.Quaternion(), grup: new THREE.Group() };
       if (c.id === 'Saturn') {
@@ -89,7 +98,7 @@ export class Uzay {
         m.scale.setScalar(c.r); m.renderOrder = 12; o.grup.add(m); o.kure = m;
         o.isilti = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
           vertexShader: 'varying vec2 vU; void main(){ vU=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-          fragmentShader: 'varying vec2 vU; void main(){ float r=length(vU); float a=(exp(-r*r*7.)*.75+exp(-r*3.2)*.25)*(1.-smoothstep(.75,1.,r)); gl_FragColor=vec4(1.,.74,.4,a); }' }));
+          fragmentShader: 'varying vec2 vU; void main(){ float r=length(vU), k=atan(vU.y,vU.x); float is=.5+.5*sin(k*9.+sin(k*4.)*2.)*sin(k*5.+1.); float a=(exp(-r*r*7.)*.75+exp(-r*3.2)*(.18+.16*is))*(1.-smoothstep(.7,1.,r)); gl_FragColor=vec4(mix(vec3(1.,.62,.28),vec3(1.,.9,.7),exp(-r*4.)),a); }' }));
         o.isilti.scale.setScalar(c.r * 7); o.isilti.renderOrder = 11; o.grup.add(o.isilti);
       } else {
         o.u = { uDoku: { value: bos }, uGece: { value: bos }, uBulut: { value: bos }, uL: { value: new THREE.Vector3() }, uRenk: { value: new THREE.Color(c.renk).convertLinearToSRGB() },
@@ -104,14 +113,15 @@ export class Uzay {
       }
       o.etiket = this.adYaz(c.ad); this.kok.add(o.grup, o.etiket); this.cisim.set(c.id, o);
     }
-    this.uydular = UYDU.map(([k, ad, km, renk]) => {
-      const u = { uL: { value: new THREE.Vector3() }, uRenk: { value: new THREE.Color(renk).convertLinearToSRGB() } };
-      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), new THREE.ShaderMaterial({ transparent: true, uniforms: u, vertexShader: VS,
-        fragmentShader: `uniform vec3 uL,uRenk; varying vec3 vO; float g(vec3 p){ return sin(p.x*5.+sin(p.y*9.))*sin(p.y*7.+sin(p.z*6.))*sin(p.z*8.+p.x*3.); }
-          void main(){ vec3 n=normalize(vO); float k=g(n)+.5*g(n*2.7)+.25*g(n*6.3); gl_FragColor=vec4(uRenk*(1.+k*.22)*(smoothstep(-.04,.4,dot(n,uL))*1.1+.02),1.); }` }));
-      m.renderOrder = 12; m.scale.setScalar(boy(km)); const e = this.adYaz(ad, '#cfdcff'); this.kok.add(m, e);
-      return { k, ad, r: boy(km), m, u, etiket: e, yer: m.position };
+    const uKure = new THREE.SphereGeometry(1, 96, 64);
+    this.uydular = UYDU.map((q) => {
+      const u = { uDoku: { value: bos }, uGece: { value: bos }, uBulut: { value: bos }, uL: { value: new THREE.Vector3() }, uRenk: { value: new THREE.Color(q.renk).convertLinearToSRGB() }, uHava: { value: new THREE.Vector4(...(q.hava ?? [0, 0, 0, 0])) }, uVar: { value: 0 }, uDunya: { value: 0 }, uKabart: { value: q.hava ? 0 : 0.6 }, uGaz: { value: q.hava ? 0.6 : 0 }, uKay: { value: 0 }, uPx: { value: new THREE.Vector2(1 / 1400, 1 / 700) } };
+      const m = new THREE.Mesh(uKure, new THREE.ShaderMaterial({ transparent: true, uniforms: u, vertexShader: VS, fragmentShader: FS })), r = boy(q.km); m.renderOrder = 12; m.scale.setScalar(r); const e = this.adYaz(q.ad, '#cfdcff'); this.kok.add(m, e);
+      const o = { ...q, r, m, u, etiket: e, yer: m.position }; if (q.hava) { const h = new THREE.Mesh(uKure, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: VS, fragmentShader: HALE })); h.scale.setScalar(1.05); h.renderOrder = 13; m.add(h); } return o;
     });
+    // uzay araçları: Güneş ışığı yalnız onlar için
+    this.isik = new THREE.Group(); this.gun = new THREE.DirectionalLight('#fff4e2', 3.2); this.ortam = new THREE.AmbientLight('#aebfe4', 0.5); this.isik.add(this.gun, this.gun.target, this.ortam); this.isik.visible = false; this.kok.add(this.isik);
+    this.araclar = ARACLAR.map((q) => { const m = new THREE.Group(), e = this.adYaz(q.ad, '#bfe3ff'); this.kok.add(m, e); const o = { ...q, arac: true, m, etiket: e, yer: m.position }; this.uydular.push(o); return o; });
     // asteroit kuşağı: gerçekte çok seyrektir, burada görülsün diye toplandı
     const n = 420, ig = new THREE.IcosahedronGeometry(1, 1), q = ig.attributes.position, v = new THREE.Vector3();
     for (let i = 0; i < q.count; i++) { v.fromBufferAttribute(q, i); const s = 1 + 0.28 * Math.sin(v.x * 5 + v.y * 3) * Math.cos(v.z * 4 + v.x); q.setXYZ(i, v.x * s, v.y * s * 0.8, v.z * s); }
@@ -164,8 +174,18 @@ export class Uzay {
   bulanik(o) {
     o.keskinNo++; o.keskinDurum = ''; for (const [u, eski, t] of o.buyuk ?? []) { u.value = eski; t.dispose(); t.image.close?.(); } o.buyuk = []; o.u.uPx?.value.set(1 / 1400, 1 / 700);
   }
+  /** Uydunun yüzey haritası ve aracın modeli yaklaşınca gelir, uzaklaşınca bırakılır. */
+  ayrinti(o, d) {
+    if (o.arac) {
+      if (d < 90 && !o.durum && !(o.bekle > performance.now())) { o.durum = 1; new GLTFLoader().loadAsync(`model/${o.k}.glb`).then((g) => { const s = g.scene, k = new THREE.Box3().setFromObject(s), b = k.getSize(new THREE.Vector3()), c = k.getCenter(new THREE.Vector3()), w = o.boy / Math.max(b.x, b.y, b.z); s.position.sub(o.k === 'voyager' ? c.set(0, 0, 0) : c); o.ic = new THREE.Group(); o.ic.add(s); o.ic.scale.setScalar(w); o.ic.traverse((q) => { if (q.isMesh) { q.renderOrder = 12; q.material.metalness = Math.min(0.2, q.material.metalness ?? 0); q.material.roughness = 0.55; q.material.transparent = true; q.material.depthWrite = true; } }); o.m.add(o.ic); o.durum = 2; }, () => { o.durum = 0; o.bekle = performance.now() + 8000; }); }
+      if (o.ic) { if (d < 60) { this.isik.visible = true; this.ortam.intensity = o.k === 'webb' ? 2.2 : 0.7; this.gun.position.copy(o.yer).setLength(Math.max(1, o.yer.length() - 100)); this.gun.target.position.copy(o.yer); } } return;
+    }
+    if (d < o.r * 40 && !o.durum) { o.durum = 1; this.doku(o.k).then((t) => { o.t = t; this.renderer.initTexture(t); o.u.uDoku.value = t; o.u.uVar.value = 1; o.durum = 2; }, () => { o.durum = 3; setTimeout(() => { o.durum = 0; }, 8000); }); }
+    else if (d > o.r * 110 && o.durum === 2) this.uyduBirak(o);
+  }
+  uyduBirak(o) { o.u.uVar.value = 0; o.u.uDoku.value = this.bos; o.t.dispose(); o.t.image.close?.(); o.durum = 0; }
   /** uzaydan çıkınca büyük görüntülerin belleği Dünya karolarına kalsın */
-  hafifle() { for (const o of this.cisim.values()) if (o.keskinDurum) this.bulanik(o); }
+  hafifle() { for (const o of this.cisim.values()) if (o.keskinDurum) this.bulanik(o); for (const o of this.uydular) if (o.durum === 2 && !o.arac) this.uyduBirak(o); }
 
   hesapla(tarih) {
     const t = A.MakeTime(tarih), v = new THREE.Vector3(); this.t = t;
@@ -177,12 +197,20 @@ export class Uzay {
     const ay = this.cisim.get('Moon'), du = this.cisim.get('Earth'), g = A.GeoMoon(t);
     ay.yer.set(g.x, g.y, g.z).normalize().applyMatrix4(this.E).multiplyScalar(38).add(du.yer);
     ay.don.setFromRotationMatrix(eksenler('Moon', t).premultiply(this.E));
-    const J = A.JupiterMoons(t), ju = this.cisim.get('Jupiter');
+    const J = A.JupiterMoons(t), gunSay = t.ut;
     for (const u of this.uydular) {
-      const m = J[u.k]; v.set(m.x, m.y, m.z); const rj = (v.length() * 149597870.7) / 71492;
-      u.m.position.copy(v).normalize().applyMatrix4(this.E).multiplyScalar(ju.r * (1.2 + 0.36 * Math.sqrt(rj))).add(ju.yer);
-      u.u.uL.value.copy(u.m.position).negate().normalize();
+      if (u.arac) continue; const ana = this.cisim.get(u.ana);
+      if (u.ana === 'Jupiter') { const m = J[u.k]; v.set(m.x, m.y, m.z); const rj = (v.length() * 149597870.7) / 71492; v.normalize().applyMatrix4(this.E).multiplyScalar(ana.r * (1.2 + 0.36 * Math.sqrt(rj))); }
+      else { const e = A.RotationAxis(u.ana, t), N = _a.set(e.north.x, e.north.y, e.north.z).normalize(), Q = _b.set(-Math.sin(e.ra * 15 * D), Math.cos(e.ra * 15 * D), 0), NQ = _d.copy(N).cross(Q), w = 2 * Math.PI * (u.faz + gunSay / u.gun); v.copy(Q).multiplyScalar(Math.cos(w)).addScaledVector(NQ, Math.sin(w)).applyMatrix4(this.E).multiplyScalar(ana.r * u.uz); }
+      u.m.position.copy(v).add(ana.yer);
+      // hep aynı yüzü ana gezegene bakar (0. boylam)
+      const x = v.clone().negate().normalize(), n = _a.set(0, 1, 0); if (Math.abs(x.y) > 0.9) n.set(1, 0, 0); const z = x.clone().cross(n).normalize(); u.m.quaternion.setFromRotationMatrix(_m.makeBasis(x, z.clone().cross(x), z));
+      u.u.uL.value.copy(u.m.position).negate().normalize().applyQuaternion(u.m.quaternion.clone().invert());
     }
+    // Webb: Dünya'nın Güneş'ten uzak yanında (L2), Voyager 1: Yılancı yönünde, Plüton'un çok ötesinde
+    const [webb, voy] = this.araclar; webb.m.position.copy(du.yer).normalize().multiplyScalar(56).add(du.yer).add(_a.set(0, 9, 0)); voy.m.position.set(...[17.2 * 15 * D].flatMap((r) => [Math.cos(12.2 * D) * Math.cos(r), Math.cos(12.2 * D) * Math.sin(r), Math.sin(12.2 * D)])).applyMatrix4(this.E).multiplyScalar(1750);
+    // Webb'in güneşliği hep Güneş'e döner, aynası gölgede kalır; Voyager'ın çanağı hep eve, Güneş'in yanındaki Dünya'ya bakar
+    for (const o of this.araclar) { const y = _a.copy(o.yer).normalize().multiplyScalar(o.k === 'webb' ? 1 : -1), z = _b.copy(y).cross(YUKARI).normalize(); o.m.quaternion.setFromRotationMatrix(_m.makeBasis(_d.copy(y).cross(z), y, z)); }
     for (const o of this.cisim.values()) {
       o.grup.position.copy(o.yer); (o.sat ?? o.kure).quaternion.copy(o.don); o.hale?.quaternion.copy(o.don);
       if (o.u?.uL) o.u.uL.value.copy(o.yer).negate().normalize().applyQuaternion(o.don.clone().invert());
@@ -190,7 +218,7 @@ export class Uzay {
     if (!this.yorungeler.children.length) this.yorungeKur(t);
   }
   yorungeKur(t) {
-    const YIL = { Mercury: 88, Venus: 224.7, Earth: 365.26, Mars: 687, Jupiter: 4332.6, Saturn: 10759, Uranus: 30687, Neptune: 60190 };
+    const YIL = { Mercury: 88, Venus: 224.7, Earth: 365.26, Mars: 687, Jupiter: 4332.6, Saturn: 10759, Uranus: 30687, Neptune: 60190, Pluto: 90560 };
     const m = new THREE.LineBasicMaterial({ color: '#5f86d8', transparent: true, opacity: 0.32, depthWrite: false }), v = new THREE.Vector3();
     for (const id in YIL) {
       const p = []; for (let i = 0; i < 160; i++) { const h = A.HelioVector(id, t.AddDays((YIL[id] * i) / 160)); v.set(h.x, h.y, h.z); const u = v.length(); v.normalize().applyMatrix4(this.E).multiplyScalar(YOR(u)).toArray(p, p.length); }
@@ -209,13 +237,14 @@ export class Uzay {
     if (hedef) { const v = hedef.clone().sub(p); if (Math.hypot(v.x, v.z) > 0.01) this.yaw = Math.atan2(basYon.x, basYon.z) - Math.atan2(v.x, v.z); }
   }
   don(bas, aci) { this.capala(bas); this.yaw += aci; }
-  /** Cismin aydınlık yüzünü gören durak. */
+  /** Cismin aydınlık yüzünü gören durak. Uzay araçlarında yandan: Webb'in aynası, Voyager'ın çanağı görünsün. */
   durak(o) {
+    if (o.arac) { const y = _a.set(0, 1, 0).applyQuaternion(o.m.quaternion), z = _b.set(0, 0, 1).applyQuaternion(o.m.quaternion); return z.clone().addScaledVector(y, o.k === 'webb' ? 0.12 : 0.75).setY(0.14).normalize().multiplyScalar(this.durus(o)).add(o.yer); }
     const g = o.id === 'Sun' ? new THREE.Vector3(0, 0, 1) : o.yer.clone().negate().normalize(), yan = g.clone().cross(YUKARI).normalize();
     return g.addScaledVector(yan, 0.6).addScaledVector(YUKARI, o.sat ? 0.42 : 0.18).normalize().multiplyScalar(this.durus(o)).add(o.yer);
   }
-  durus(o) { return o.r * (o.sat ? 4.2 : o.id === 'Sun' ? 2.6 : 3) + 1.5; }
-  basla(bas, basYon, id = 'Earth') { const o = this.cisim.get(id); this.koy(this.durak(o), bas, basYon, o.yer); }
+  durus(o) { return o.arac ? o.boy * 1.25 : o.r * (o.sat ? 4.2 : o.id === 'Sun' ? 2.6 : 3) + 1.5; }
+  basla(bas, basYon, id = 'Earth') { const o = this.cisim.get(id) ?? this.uydular.find((u) => u.k === id) ?? this.cisim.get('Earth'); this.koy(this.durak(o), bas, basYon, o.yer); }
 
   /** Oraya uç. karart(fn): kısa karartmanın ortasında fn çalışır (dönüş ve karanlık yüzden aydınlığa geçiş için). */
   git(id, bas, basYon, karart) {
@@ -224,10 +253,10 @@ export class Uzay {
     const yol = o.yer.clone().sub(this.P), u = yol.length(), d = this.durus(o); yol.divideScalar(u);
     const gun = o.yer.clone().negate().normalize(), aydin = id === 'Sun' || -yol.dot(gun) > -0.1;
     const b = this.yon(basYon), fark = Math.abs(Math.atan2(b.x * yol.z - b.z * yol.x, b.x * yol.x + b.z * yol.z));
-    if (u < d * 1.25) { const don = !aydin && this.cisim.has(id); if (don || fark > 0.35) karart(() => this.koy(don ? this.durak(o) : this.P.clone(), bas, basYon, o.yer)); return; }
+    if (u < d * 1.25) { const don = !aydin || (!!o.arac && fark > 0.35); if (don || fark > 0.35) karart(() => this.koy(don ? this.durak(o) : this.P.clone(), bas, basYon, o.yer)); return; }
     const kur = () => {
       const son = o.yer.clone().addScaledVector(yol, -d);
-      this.oto = { a: this.P.clone(), b: son, o, t: 0, T: THREE.MathUtils.clamp(2.6 + u / 150, 3, 8), yuk: u * 0.1, atla: !aydin && this.cisim.has(id) };
+      this.oto = { a: this.P.clone(), b: son, o, t: 0, T: THREE.MathUtils.clamp(2.6 + u / 150, 3, 8), yuk: u * 0.1, atla: this.cisim.has(id) ? !aydin : !aydin || !!o.arac || Math.abs(yol.y) > 0.35 };
     };
     if (fark > 0.35 && Math.hypot(yol.x, yol.z) > 0.2) karart(() => { this.koy(this.P.clone(), bas, basYon, o.yer); kur(); }); else kur();
   }
@@ -265,9 +294,10 @@ export class Uzay {
     const su = this.cisim.get('Sun'); su.u.uZ.value += dt; su.isilti.quaternion.setFromAxisAngle(YUKARI, -this.yaw).multiply(_q.setFromRotationMatrix(_m.lookAt(bas, su.grup.getWorldPosition(_a), YUKARI)));
     this.cisim.get('Earth').u.uKay.value -= dt * 0.00012;
     const sat = this.cisim.get('Saturn').sat; sat.isik.copy(this.cisim.get('Saturn').yer).negate().normalize().applyAxisAngle(YUKARI, this.yaw); sat.guncelle(dt * 0.3);
+    this.isik.visible = false;
     for (const o of [...this.cisim.values(), ...this.uydular]) {
-      const u = p.distanceTo(o.yer), e = o.etiket; if (o.id) this.keskinlik(o, u);
-      e.visible = u > o.r * 5.5 && (!!o.id || u < 160); if (o.id === 'Moon') e.visible &&= u < 230;
+      const u = p.distanceTo(o.yer), e = o.etiket; if (o.id) this.keskinlik(o, u); else this.ayrinti(o, u);
+      e.visible = u > o.r * 5.5 && (!!o.id || o.k === 'voyager' || u < 160); if (o.id === 'Moon') e.visible &&= u < 230;
       if (!e.visible) continue;
       const b = u * 0.032; e.scale.set(b * e.userData.oran, b, 1); e.position.copy(o.yer); e.position.y += o.r * (o.sat ? 1.2 : 1.1) + b * 0.9;
       e.quaternion.setFromRotationMatrix(_m.lookAt(p, e.position, YUKARI));
@@ -280,7 +310,7 @@ export class Uzay {
   bul(o, d) {
     const p = this.odadan(o), y = this.yon(d); let en = null, m = Infinity;
     for (const c of [...this.cisim.values(), ...this.uydular]) {
-      const v = _a.copy(c.yer).sub(p), u = v.length(); if (!c.id && u > 200) continue;
+      const v = _a.copy(c.yer).sub(p), u = v.length(); if (!c.id && c.k !== 'voyager' && u > 200) continue;
       const a = v.angleTo(y), r = Math.asin(Math.min(1, c.r / u));
       if (a > Math.max(r, 2.2 * D) + 0.4 * D) continue;
       const puan = a < r ? u * 0.01 : 1000 + a * 1000; if (puan < m) { m = puan; en = c; }

@@ -6,6 +6,41 @@ const OZEL = {
   'uy:europa': 'Yüzeyi buzla kaplı. Buzun altında, Dünya\'dakinden daha çok su barındıran tuzlu bir okyanus olduğu düşünülüyor.',
   'uy:ganymede': 'Güneş Sistemi\'nin en büyük uydusu; Merkür\'den bile büyük. Kendi manyetik alanı olduğu bilinen tek uydu.',
   'uy:callisto': 'Yüzeyi krater dolu ve çok yaşlı: milyarlarca yıldır neredeyse hiç değişmemiş.',
+  'uy:titan': 'Satürn\'ün en büyük uydusu; Merkür\'den bile büyük. Kalın, turuncu bir atmosferi var. Çok soğuk olduğu için yüzeyinde su değil sıvı metan akar: yağmuru, ırmakları ve gölleri metandandır. 2005\'te Huygens adlı araç yüzeyine indi.',
+  'uy:enceladus': 'Yalnızca 500 kilometre çapında, bembeyaz bir buz topu. Buzunun altında tuzlu bir okyanus var. Güney kutbundaki çatlaklardan uzaya su buharı ve buz fışkırır; Cassini uzay aracı bu bulutun içinden geçti.',
+  'uy:triton': 'Neptün\'ün en büyük uydusu ve gezegeninin dönüşüne ters yönde dolanan tek büyük uydu. Büyük olasılıkla Neptün\'ün sonradan yakaladığı bir cüce gezegen. Voyager 2 yalnız bir bölümünü görüntüledi; kalanı burada düz bir renkle tamamlandı.',
+  'uy:charon': 'Plüton\'un en büyük uydusu; çapı onunkinin yarısı kadar. Kuzey kutbundaki kızıl leke, Plüton\'dan kaçan gazlardan oluştu. Güneyinin büyük bölümü henüz görüntülenmedi; burada düz bir renkle tamamlandı.',
+  'gz:Pluto': 'Güneş\'ten çok uzakta, donmuş bir cüce gezegen. Ay\'dan bile küçük. En büyük uydusu Charon ile birbirlerine hep aynı yüzlerini gösterirler. Açık renkli büyük düzlük azot buzuyla kaplı. Güneş\'in çevresindeki bir turu 248 yıl sürer.',
+  'uy:webb': 'James Webb Uzay Teleskobu, Aralık 2021\'de fırlatıldı. 6,5 metrelik aynası altın kaplı 18 parçadan oluşur. Dünya\'dan yaklaşık 1,5 milyon kilometre uzakta, tenis kortu büyüklüğünde bir güneşliğin gölgesinde çalışır. Gözümüzün görmediği kızılötesi ışığı görür.',
+  'uy:voyager': 'Voyager 1, 1977\'de fırlatıldı ve insan yapısı en uzak araç oldu: Güneş\'ten 25 milyar kilometreden daha uzakta. Radyo sinyalinin bize ulaşması yaklaşık bir gün sürüyor. Üstünde, onu bulabilecek birilerine Dünya\'yı anlatan altın kaplı bir plak taşıyor.',
+};
+/** İkinci hikâyeler: "Biliyor musun?" (ses kimliği bm:<cisim>) */
+export const BILIYOR = {
+  Sun: 'Güneş Sistemi\'ndeki bütün maddenin yüzde 99,8\'i Güneş\'tedir. Merkezinde her saniye yaklaşık 600 milyon ton hidrojen helyuma dönüşür; bu sırada kaybolan küçücük kütle, ışık ve ısı olur. Yaklaşık beş milyar yıl daha böyle parlayacak.',
+  Mercury: 'Merkür\'de gündüz kurşunu eritecek kadar sıcaktır, gece eksi 170 dereceye düşer; çünkü ısıyı tutacak havası yoktur. Buna karşın kutuplarındaki hiç Güneş almayan kraterlerin içinde su buzu var. İçi soğudukça da yavaş yavaş küçülüyor.',
+  Venus: 'Venüs\'e Dünya\'nın ikizi denir, çünkü boyları neredeyse aynı. Ama havası o kadar ağırdır ki yüzeyinde durmak, denizin 900 metre altında olmak gibidir. Bulutları sülfürik asitten. Güneş orada batıdan doğar. Yüzeyine inen uzay araçları en çok iki saat kadar dayanabildi.',
+  Earth: 'Dünya, Güneş\'in çevresinde saatte yaklaşık 107.000 kilometre hızla yol alır; sen de onunla birlikte. Yüzeyinin yüzde 71\'i suyla kaplı. Demir çekirdeğinin oluşturduğu manyetik alan, Güneş\'ten gelen parçacıkları saptırır; kutup ışıkları da bu sırada oluşur.',
+  Moon: 'Ay, Dünya\'dan her yıl yaklaşık 3,8 santimetre uzaklaşıyor. Bu, astronotların bıraktığı aynalara lazer tutularak ölçüldü. Rüzgâr olmadığı için ayak izleri hâlâ orada duruyor. Çekimi Dünya\'nınkinin altıda biri kadar: orada çok daha yükseğe zıplayabilirdin.',
+  Mars: 'Mars\'ın kızıl rengi paslanmış demirden gelir. Gökyüzü gündüz pembemsi, gün batımında ise mavidir. Kurumuş ırmak yatakları, çok eskiden üstünde su aktığını gösteriyor. Ingenuity adlı küçük helikopter 2021\'de orada uçtu: başka bir gezegendeki ilk motorlu uçuş.',
+  Jupiter: 'Jüpiter, öteki bütün gezegenlerin toplamından iki buçuk kat ağırdır. On saatten kısa sürede döner; bu yüzden ortası şişkin, kutupları basıktır. Üstünde basılacak katı bir yer yoktur: derine indikçe gaz sıvılaşır. Çevresinde ince, soluk halkaları da vardır.',
+  Saturn: 'Cassini uzay aracı on üç yıl boyunca Satürn\'ün çevresinde dolandı; görevi bitince, 2017\'de bilerek atmosferine dalıp yandı. Halkaların arasındaki bazı boşlukları küçük uydular açar. Satürn\'ün 270\'ten fazla bilinen uydusu var: gezegenler arasında en çok.',
+  Uranus: 'Uranüs yan yattığı için kutuplarında 42 yıl gündüz, 42 yıl gece olur. Mavimsi yeşil rengini, kırmızı ışığı soğuran metan gazı verir. İnce, koyu renkli halkaları vardır. Yanına bugüne kadar yalnız bir uzay aracı gitti: 1986\'da Voyager 2.',
+  Neptune: 'Güneş Sistemi\'nin en hızlı rüzgârları Neptün\'de eser: saatte 2.000 kilometreye yaklaşır. Güneş\'ten o kadar uzaktır ki 1846\'da keşfedildikten sonraki ilk turunu ancak 2011\'de tamamladı. Orada öğle vakti, bizdeki alaca karanlık gibi loştur. Yanından yalnız Voyager 2 geçti, 1989\'da.',
+  Pluto: 'Plüton 2006\'ya kadar dokuzuncu gezegen sayılıyordu; bugün cüce gezegen. New Horizons uzay aracı dokuz buçuk yıl yol aldı ve 2015\'te yanından geçti. Yüzeyinde kalp biçiminde, dev bir buz düzlüğü gördü.',
+};
+/** Sayılar sayfası: [başlık, değer]; ağırlık, Dünya'da 30 kilo gelen birinin orada tartıda göreceği değer */
+export const SAYI = {
+  Sun: [['Çapı', '1.392.700 km, Dünya\'nın 109 katı'], ['Kütlesi', 'Dünya\'nın 333.000 katı'], ['Yüzey sıcaklığı', 'yaklaşık 5.500 °C'], ['Merkez sıcaklığı', 'yaklaşık 15 milyon °C'], ['Yaşı', 'yaklaşık 4,6 milyar yıl'], ['Işığının Dünya\'ya yolculuğu', '8 dakika 20 saniye']],
+  Mercury: [['Çapı', '4.879 km, Dünya\'nın 0,38 katı'], ['Yılı', '88 gün'], ['Bir gündüz ve gecesi', '176 Dünya günü'], ['Sıcaklığı', '-170 ile 430 °C arası'], ['Uydusu', 'yok'], ['30 kilo gelen biri', 'orada 11 kilo gelir']],
+  Venus: [['Çapı', '12.104 km, Dünya\'nın 0,95 katı'], ['Yılı', '225 gün'], ['Bir gündüz ve gecesi', '117 Dünya günü'], ['Sıcaklığı', 'yaklaşık 465 °C, en sıcak gezegen'], ['Uydusu', 'yok'], ['30 kilo gelen biri', 'orada 27 kilo gelir']],
+  Earth: [['Çapı', '12.756 km (ekvatorda)'], ['Yılı', '365,25 gün'], ['Günü', '24 saat'], ['Ortalama sıcaklığı', 'yaklaşık 15 °C'], ['Uydusu', '1: Ay'], ['Hızı', 'Güneş çevresinde saatte 107.000 km']],
+  Moon: [['Çapı', '3.475 km, Dünya\'nın 0,27 katı'], ['Dünya çevresindeki turu', '27,3 gün'], ['Bir gündüz ve gecesi', '29,5 Dünya günü'], ['Sıcaklığı', '-170 ile 120 °C arası'], ['Ortalama uzaklığı', '384.400 km'], ['30 kilo gelen biri', 'orada 5 kilo gelir']],
+  Mars: [['Çapı', '6.779 km, Dünya\'nın 0,53 katı'], ['Yılı', '687 gün'], ['Günü', '24 saat 40 dakika'], ['Ortalama sıcaklığı', 'yaklaşık -60 °C'], ['Uydusu', '2: Phobos ve Deimos'], ['30 kilo gelen biri', 'orada 11 kilo gelir']],
+  Jupiter: [['Çapı', '142.984 km, Dünya\'nın 11 katı'], ['Yılı', '11,9 Dünya yılı'], ['Günü', '9 saat 56 dakika'], ['Bulut tepesi sıcaklığı', 'yaklaşık -110 °C'], ['Uydusu', 'bilinen 95\'ten fazla'], ['30 kilo gelen biri', 'orada 71 kilo gelir']],
+  Saturn: [['Çapı', '120.536 km, Dünya\'nın 9,4 katı'], ['Yılı', 'yaklaşık 29,5 Dünya yılı'], ['Günü', 'yaklaşık 10 saat 34 dakika'], ['Bulut tepesi sıcaklığı', 'yaklaşık -140 °C'], ['Uydusu', 'bilinen 270\'ten fazla'], ['30 kilo gelen biri', 'orada 28 kilo gelir']],
+  Uranus: [['Çapı', '51.118 km, Dünya\'nın 4 katı'], ['Yılı', '84 Dünya yılı'], ['Günü', '17 saat 14 dakika'], ['Bulut tepesi sıcaklığı', 'yaklaşık -195 °C'], ['Uydusu', 'bilinen en az 28'], ['30 kilo gelen biri', 'orada 27 kilo gelir']],
+  Neptune: [['Çapı', '49.528 km, Dünya\'nın 3,9 katı'], ['Yılı', '165 Dünya yılı'], ['Günü', 'yaklaşık 16 saat'], ['Bulut tepesi sıcaklığı', 'yaklaşık -200 °C'], ['Uydusu', 'bilinen 16'], ['30 kilo gelen biri', 'orada 34 kilo gelir']],
+  Pluto: [['Çapı', '2.377 km, Ay\'dan küçük'], ['Yılı', '248 Dünya yılı'], ['Günü', '6,4 Dünya günü'], ['Yüzey sıcaklığı', 'yaklaşık -230 °C'], ['Uydusu', '5; en büyüğü Charon'], ['30 kilo gelen biri', 'orada 2 kilo gelir']],
 };
 /** Kiplerin ve araçların yazıları (ses kimlikleri: uzay, dunya, iss, hubble). */
 export const METIN = {
@@ -20,12 +55,16 @@ export const KARSILAMA = 'Tavanın açıldı. Gördüğün yıldızlar, şu an b
 
 export function hikaye(id) { return OZEL[id] ?? window.DG.hikaye[id]?.b ?? null; }
 
-let ses = null, acik = true;
+// tek ses ögesi: iPad'de Safari çalma iznini ögeye verir, ilk dokunuşta açılan izin turda ve fotoğraflarda da sürer
+const cal = typeof Audio === 'undefined' ? null : new Audio(); let calan = false, sira = 0, acik = true;
+if (cal) for (const o of ['pointerup', 'click']) addEventListener(o, () => { if (!calan) cal.play().catch(() => {}); }, { once: true, capture: true });
 export const sesAcik = () => acik;
 export function sesAyarla(a) { acik = a; if (!a) sus(); }
-export function sus() { ses?.pause(); ses = null; }
+export function sus() { sira++; calan = false; cal.pause(); }
+/** çalan anlatım bitti mi (ses kapalıysa ya da çalınamadıysa hep bitmiş sayılır) */
+export const sesBitti = () => !calan || cal.ended || !!cal.error;
 export function anlat(id) {
   if (!id) return; sus(); if (!acik) return;
-  const s = new Audio('ses/' + id.replace(':', '-') + '.mp3'); ses = s;
-  s.play().catch(() => { /* bu cisim için ses yok: yazısı panelde */ });
+  const n = sira; calan = true; cal.src = 'ses/' + id.replace(':', '-') + '.mp3';
+  cal.play().catch(() => { if (n === sira) calan = false; /* bu cisim için ses yok: yazısı panelde */ });
 }

@@ -20,18 +20,30 @@ export class Konfor {
     const c = document.createElement('canvas'); c.width = 768; c.height = 96; const x = c.getContext('2d'); x.fillStyle = 'rgba(10,16,34,.88)'; x.beginPath(); x.roundRect(2, 2, 764, 92, 40); x.fill();
     x.fillStyle = '#ffe2a8'; x.font = `600 40px ${YT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Uçmak için halkanın içine dön', 384, 50); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     this.uyari = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.07).translate(0, -0.3, -1.2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false })); this.uyari.renderOrder = 39; this.uyari.matrixAutoUpdate = false; this.uyari.frustumCulled = false; this.uyari.visible = false; sahne.add(this.uyari);
-    this.is = null; this.t = 0; this.merkez = new THREE.Vector3(); this.disarida = false;
+    // kararıp varırken karanlığın ortasında gidilen yerin adı
+    const c2 = document.createElement('canvas'); c2.width = 1024; c2.height = 200; this.adX = c2.getContext('2d'); this.adT = new THREE.CanvasTexture(c2); this.adT.colorSpace = THREE.SRGBColorSpace;
+    this.ad = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.14).translate(0, 0, -1.3), new THREE.MeshBasicMaterial({ map: this.adT, transparent: true, depthTest: false, depthWrite: false })); this.ad.renderOrder = 39; this.ad.matrixAutoUpdate = false; this.ad.frustumCulled = false; this.ad.visible = false; sahne.add(this.ad);
+    this.is = null; this.tut = null; this.t = 0; this.merkez = new THREE.Vector3(); this.disarida = false;
   }
   /** Karart, tam karanlıkta fn'yi çalıştır, aç. Sürmekte olan varsa ikisi de aynı karanlıkta çalışır. */
-  karart(fn) { if (this.is) { this.is.push(fn); return; } if (this.t > 0.95) { fn(); return; } this.is = [fn]; }
+  karart(fn, tut) { this.tut = tut ? { ...tut, gecen: 0 } : null; this.adYaz(tut?.yazi ?? ''); if (this.is) { this.is.push(fn); return; } if (this.t > 0.95) { fn(); return; } this.is = [fn]; }
+  /** karanlık sürerken (kararma ya da bekleme) */
+  get karanlik() { return !!this.is || !!this.tut; }
+  adYaz(m) {
+    const x = this.adX; if (m === this.adM) return; this.adM = m; x.clearRect(0, 0, 1024, 200); if (!m) return; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffe2a8';
+    let f = 78; do { x.font = `600 ${f -= 4}px ${YT}`; } while (x.measureText(m).width > 1000 && f > 30); x.fillText(m, 512, 100, 1000); this.adT.needsUpdate = true;
+  }
   ortala(bas) { this.merkez.copy(bas); this.zemin.position.set(bas.x, 0.01, bas.z); }
   adim(dt, kafa, bas, xr, ar, gezide) {
-    if (this.is) { this.t = Math.min(1, this.t + dt / 0.22); if (this.t >= 1) { const f = this.is; this.is = null; for (const q of f) q(); } } else this.t = Math.max(0, this.t - dt / 0.38);
+    if (this.is) { this.t = Math.min(1, this.t + dt / 0.22); if (this.t >= 1) { const f = this.is; this.is = null; for (const q of f) q(); } }
+    // tut: {yazi, bekle(): hazır mı, enAz, enCok} saniye; yer hazır olana kadar karanlık sürer
+    else if (this.tut) { const u = this.tut; this.t = 1; u.gecen += dt; if (u.gecen > u.enCok || (u.gecen > (u.enAz ?? 0.4) && u.bekle())) { this.tut = null; u.bitti?.(); } }
+    else this.t = Math.max(0, this.t - dt / 0.45);
     this.u.uKara.value = this.t; const v = this.perde.visible = this.t > 0;
     const m = Math.hypot(bas.x - this.merkez.x, bas.z - this.merkez.z); this.disarida = xr && ar && gezide && m > (this.disarida ? 0.7 : 0.9);
     const o = this.g.uOda; o.value += ((this.disarida ? 0.85 : 0) - o.value) * (1 - Math.exp(-6 * dt)); this.oda.visible = o.value > 0.01; this.zemin.visible = xr && gezide;
-    this.uyari.visible = this.disarida;
-    for (const q of [this.perde, this.oda, this.uyari]) if (q.visible || v) { q.matrix.copy(kafa); q.matrixWorldNeedsUpdate = true; }
+    this.uyari.visible = this.disarida; this.ad.visible = !!this.adM && v; this.ad.material.opacity = this.t;
+    for (const q of [this.perde, this.oda, this.uyari, this.ad]) if (q.visible || v) { q.matrix.copy(kafa); q.matrixWorldNeedsUpdate = true; }
   }
 }
 

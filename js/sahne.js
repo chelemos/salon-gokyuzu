@@ -129,9 +129,9 @@ export class Sahne {
   kurKubbe() {
     const m = malz({
       side: THREE.BackSide,
-      uniforms: { uSaman: { value: samanyoluDokusu(this.gok.samanyolu) }, uTers: { value: new THREE.Matrix3() } },
+      uniforms: { uSaman: { value: samanyoluDokusu(this.gok.samanyolu) }, uGercekS: { value: null }, uGs: { value: 0 }, uTers: { value: new THREE.Matrix3() } },
       vertexShader: `varying vec3 vP; void main(){ vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }`,
-      fragmentShader: `${DELIK} uniform sampler2D uSaman; uniform mat3 uTers; varying vec3 vP;
+      fragmentShader: `${DELIK} uniform sampler2D uSaman,uGercekS; uniform float uGs; uniform mat3 uTers; varying vec3 vP;
         void main(){
           vec3 d=normalize(vP-cameraPosition); float a=delik(cameraPosition,d);
           vec3 yer=vec3(.012,.014,.02)*smoothstep(-1.,0.,d.y);
@@ -139,13 +139,15 @@ export class Sahne {
           if(a<.003) discard;
           vec3 j=uTers*d; float ra=atan(j.y,j.x)/6.2831853; 
           vec2 u=vec2(ra,.5+asin(clamp(j.z,-1.,1.))/3.14159265);
-          vec3 s=textureLod(uSaman,u,0.).rgb;
+          // uGs: gerçek Samanyolu görüntüsü (NASA) geldiyse çizim yerine o; sağ açıklık sola doğru artar, orta 0 saat
+          vec3 s=uGs<.5?textureLod(uSaman,u,0.).rgb:sqrt(max(textureLod(uGercekS,vec2(.5-ra,u.y),0.).rgb,0.))*(uUzay>.5?1.:.86);
           vec3 g=mix(vec3(.060,.085,.165),vec3(.018,.028,.070),smoothstep(0.,.7,d.y))+s*s*vec3(.78,.80,.90);
           if(uUzay>.5) gl_FragColor=vec4(vec3(.006,.008,.018)+s*s*vec3(.95,.97,1.08),1.);
           else gl_FragColor=vec4(d.y>0.?g:mix(g,yer,smoothstep(0.,-.02,d.y)),a);
         }`,
     });
     this.kubbe = new THREE.Mesh(new THREE.SphereGeometry(UZAK * 1.2, 48, 32), m);
+    new THREE.TextureLoader().loadAsync('gezegen/samanyolu.webp').then((t) => { t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; m.uniforms.uGercekS.value = t; m.uniforms.uGs.value = 1; }, () => {});
     this.kubbe.renderOrder = 0; this.kubbe.frustumCulled = false;
     this.kok.add(this.kubbe);
   }

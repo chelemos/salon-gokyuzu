@@ -87,10 +87,10 @@ function durum() {
 const uzaklik = (km) => (km < 1e6 ? `${(Math.round(km / 100) * 100).toLocaleString('tr-TR')} kilometre` : `${Math.round(km / 1e6).toLocaleString('tr-TR')} milyon kilometre`);
 let sonYazi = '', araniyor = false;
 function yenile() {
-  const d = durum(), k = JSON.stringify(d) + !!xrKip; $('#pad').hidden = !!xrKip || !gezi?.gezide; $('#ara').hidden = !araniyor && (!!xrKip || gezi?.yer !== 'dunya'); if (k === sonYazi) return; sonYazi = k;
+  const d = durum(), k = JSON.stringify(d) + !!xrKip; $('#pad').hidden = !!xrKip || !gezi?.gezide || gezi.yer === 'foto'; $('#ara').hidden = !araniyor && (!!xrKip || gezi?.yer !== 'dunya'); if (k === sonYazi) return; sonYazi = k;
   if (xrKip) { panel.goster(d); return; }
   const p = $('#panel'); p.hidden = false;
-  p.querySelector('h2').textContent = d.baslik; p.querySelector('small').textContent = d.alt; p.querySelector('p').textContent = d.metin; $('#kaynak').textContent = d.kaynak ?? ''; $('#kaynak').hidden = !d.kaynak;
+  p.querySelector('h2').textContent = d.baslik; p.querySelector('small').textContent = d.alt; p.querySelector('p').textContent = d.metin; const fo = $('#foto'); if (fo.dataset.u !== (d.foto ?? '')) { fo.dataset.u = d.foto ?? ''; fo.hidden = true; if (d.foto) fo.src = d.foto; else fo.removeAttribute('src'); } $('#kaynak').textContent = d.kaynak ?? ''; $('#kaynak').hidden = !d.kaynak;
   // odak kaybolmasın diye düğmeler yerinde güncellenir
   const kap = $('#dugmeler');
   while (kap.children.length > d.dugmeler.length) kap.lastChild.remove();
@@ -263,7 +263,7 @@ function panelOnde(e) {
 function tikla(e) {
   const p = panelOnde(e);
   if (p) {
-    const b = panel.dugme(p.uv); if (b) { titret(e, 0.4, 25); bas_(b.id); } else panelTut(e, 'tetik'); return;
+    const b = panel.dugme(p.uv); if (!b) panelTut(e, 'tetik'); else if (!gezi.konfor.karanlik) { titret(e, 0.4, 25); bas_(b.id); } return;
   }
   if (gezi.gezide) {
     // elde: kısa birleştirme seçer, birleşik tutmak gösterilen yöne uçurur
