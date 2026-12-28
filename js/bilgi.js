@@ -2,10 +2,13 @@
 // Hepsi anahtarsız ve isteğe bağlı: gelmezse gezinti etkilenmez. Hava için koordinat yaklaşık 1 kilometreye yuvarlanır.
 const V = 'https://tr.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&action=query&redirects=1&';
 const bellek = new Map();
-async function al(u) {
+async function al(u, kez = 0) {
   if (bellek.has(u)) return bellek.get(u);
   const c = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!c.ok) throw new Error('bilgi ' + c.status);
-  const j = await c.json(); if (bellek.size > 60) bellek.delete(bellek.keys().next().value); bellek.set(u, j); return j;
+  const j = await c.json();
+  // Vikipedi yoğunken 200 ile "meşgul" der: bunu "sonuç yok" sayma, saklama; kısa arayla iki kez daha sor
+  if (j.error) { if (kez > 1) throw new Error('bilgi ' + j.error.code); await new Promise((r) => setTimeout(r, 900 * (kez + 1))); return al(u, kez + 1); }
+  if (bellek.size > 60) bellek.delete(bellek.keys().next().value); bellek.set(u, j); return j;
 }
 const uz = (a, b, c, d) => Math.hypot((a - c) * 111.2, (b - d) * 111.2 * Math.cos((a * Math.PI) / 180));   // km
 /** Yazıyı panele sığan sayfalara böler; cümle ortasından kesmez. */

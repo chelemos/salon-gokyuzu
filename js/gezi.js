@@ -101,7 +101,7 @@ export class Gezi {
     }
     if (this.menu === 'fotolar') { const p = this.sayfali(FOTO.map((q) => ({ id: 'ft:' + q.k, ad: q.ad, secili: this.foto?.acik === q }))); return { baslik: '360° fotoğraflar', alt: p.alt, metin: uyari + 'Gerçek yerlerde çekilmiş fotoğraflar: içine gir, başını çevirip her yana bak. Ay\'da, Mars\'ta ve dünyanın ünlü yerlerinde.', dugmeler: [...p.l, ...p.d, GERI] }; }
     if (this.menu === 'turlar') return { baslik: 'Turlar', alt: '', metin: uyari + 'Bir tur seç, arkana yaslan: seni sırayla dolaştırır ve her yeri anlatır. İstediğin an durdurup kendin gezebilirsin.', dugmeler: [...TURLAR.map((q) => ({ id: 'tur:' + q.k, ad: q.ad })), GERI] };
-    if (this.menu === 'yakin') { const l = this.yakin; return { baslik: 'Yakındaki yerler', alt: l?.length ? 'Vikipedi\'de maddesi olan yerler, en önemlileri önce' : '', metin: uyari + (!l ? 'Aranıyor…' : l === 'yok' ? 'Liste gelmedi. İnternet bağlantını denetle.' : l.length ? 'Seçtiğin yere gidersin; "Burası neresi?" ile hikâyesini okursun.' : 'Yakında maddesi olan bir yer bulunamadı. Bir kente ya da ünlü bir yere yaklaşıp yeniden dene.'), dugmeler: [...(Array.isArray(l) ? l.map((q, i) => ({ id: 'yk:' + i, ad: q.ad.replace(/, .*/, '') })) : []), { id: 'bilgi', ad: 'Burası neresi?' }, GERI] }; }
+    if (this.menu === 'yakin') { const l = this.yakin; return { baslik: 'Yakındaki yerler', alt: l?.length ? 'Vikipedi\'de maddesi olan yerler, en önemlileri önce' : '', metin: uyari + (!l ? 'Aranıyor…' : l === 'yok' ? 'Liste gelmedi. İnternet bağlantını denetle ya da biraz sonra yeniden dene.' : l.length ? 'Seçtiğin yere gidersin; "Burası neresi?" ile hikâyesini okursun.' : 'Yakında maddesi olan bir yer bulunamadı. Bir kente ya da ünlü bir yere yaklaşıp yeniden dene.'), dugmeler: [...(Array.isArray(l) ? l.map((q, i) => ({ id: 'yk:' + i, ad: q.ad.replace(/, .*/, '') })) : []), { id: 'bilgi', ad: 'Burası neresi?' }, GERI] }; }
     if (this.menu === 'bilgi') {
       const q = this.bil, s = q?.sayfalar?.[q.s] ?? ''; return { baslik: q?.ad ?? 'Burası neresi?', alt: [q?.sayfalar?.length > 1 ? `Sayfa ${q.s + 1} / ${q.sayfalar.length}` : '', this.havaYaz()].filter(Boolean).join(' · '), metin: uyari + (q?.hal ?? s), foto: q?.foto?.url,
         kaynak: q?.sayfalar ? `Yazı: Vikipedi, CC BY-SA 4.0${q.foto ? ` · Fotoğraf: ${q.foto.hak}` : ''}` : undefined, dugmeler: [...(q?.sayfalar?.length > 1 ? [{ id: 'bilsayfa', ad: q.s + 1 < q.sayfalar.length ? 'Devamı ›' : 'Başa dön' }] : []), { id: 'yakin', ad: 'Yakındakiler' }, GERI, ...ortakD] };
@@ -144,7 +144,7 @@ export class Gezi {
     try {
       let ad = q.yer?.viki; if (!ad) { const l = await Bilgi.cevre(q.la, q.lo, this.yaricap()); const k = (q.ad ?? this.dunya.yakinAd ?? '').toLocaleLowerCase('tr'), e = k && l.find((w) => w.ad.toLocaleLowerCase('tr').replace(/[,(].*/, '').trim() === k); ad = (e ?? l[0])?.ad; }
       const m = ad && (await Bilgi.madde(ad)); if (no !== this.bilNo) return; this.bil = m ? { ...m, s: 0 } : { ad: q.ad, hal: 'Burası için bir yazı bulunamadı. Bir kente ya da ünlü bir yere yaklaşıp yeniden dene.', s: 0 };
-    } catch { if (no !== this.bilNo) return; this.bil = { ad: q.ad, hal: 'Bilgi gelmedi. İnternet bağlantını denetle.', s: 0 }; }
+    } catch { if (no !== this.bilNo) return; this.bil = { ad: q.ad, hal: 'Bilgi gelmedi. İnternet bağlantını denetle ya da biraz sonra yeniden dene.', s: 0 }; }
     b.yenile();
   }
   async yakinAc() {
