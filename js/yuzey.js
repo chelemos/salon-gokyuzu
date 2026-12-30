@@ -75,7 +75,7 @@ export class Yuzey {
   egim(h) { return 68 * D * yum(Math.log10(Math.max(h, 1)), 4.55, 6.2); }
   taban() { this.duzelt(); const u = this.U, th = this.egim(this.h), c = Math.cos(th), s = Math.sin(th); return { u, r: carp(this.F, u), y: topla(u.map((q) => q * c), this.F, s), f: topla(this.F.map((q) => q * c), u, -s), th }; }
   yon(v) { const b = this.B; return topla(topla(b.r.map((q) => q * v.x), b.y, v.y), b.f, -v.z); }
-  capala(bas) { const d = this.yon(new THREE.Vector3().copy(bas).sub(this.A)); this.C = topla(this.C, d, 1 / this.s); this.A.copy(bas); if (this.otur !== null) this.otur = this.h; }
+  capala(bas) { const d = this.yon(new THREE.Vector3().copy(bas).sub(this.A)), r0 = Math.hypot(...this.C); this.C = topla(this.C, d, 1 / this.s); this.A.copy(bas); if (this.otur !== null) this.otur += Math.hypot(...this.C) - r0;   /* this.h değil: ince arazi yeni gelmişken h bir iki saniye büyük okunur, dönen kullanıcı havada kalırdı */ }
   don(bas, aci) { this.capala(bas); const u = this.U, c = Math.cos(aci), s = Math.sin(aci), k = carp(u, this.F); this.F = birim(topla(this.F.map((q) => q * c), k, s)); }
   koy(la, lo, h, { bas, yon, ileride = false, az = 0 } = {}) {
     const u = nokta(la, lo), R = this.R; this.oto = null; this.vz = null; this.eksik = Infinity; this.hiz = [0, 0, 0]; if (bas) this.A.copy(bas); this.capaAyarla(la, lo, true);

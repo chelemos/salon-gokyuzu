@@ -1,5 +1,5 @@
 /* Salonda Gökyüzü: internetsiz açılış. Yeni sürümde SURUM artar. Sesler (Range isteği), 360° fotoğraflar ve büyük uzay görüntüleri karışılmadan ağdan gelir. */
-const SURUM = 'sg-0.7.0', FOTO = 'foto-1', YUZEY = 'yuzey-1';   // FOTO: gezilen fotoğraflar (foto-isci.js ile aynı ad); değişen fotoğraf foto.js YENI'ye yazılır
+const SURUM = 'sg-0.7.1', FOTO = 'foto-1', YUZEY = 'yuzey-1';   // FOTO: gezilen fotoğraflar (foto-isci.js ile aynı ad); değişen fotoğraf foto.js YENI'ye yazılır
 let yuzSay = 0;
 const DOSYALAR = ['./', 'index.html', 'manifest.webmanifest', 'lib/three.module.js', 'lib/three.core.js', 'js/astronomy.browser.min.js',
   'js/hikayeler.js', 'js/ana.js', 'js/gok.js', 'js/sahne.js', 'js/saturn.js', 'js/panel.js', 'js/anlatim.js', 'js/zaman.js',
