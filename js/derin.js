@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { birim } from './gok.js';
 import { gokYazisi, UZAK } from './sahne.js';
 import { buyukDoku } from './buyukdoku.js';
+import { Levha, levhaOnayli, dokudanYaz } from './katman.js';
 /** Büyük resimlerin gerçek boyutu (araclar/derin_hazirla.py): dosyalar 256'nın ve 512'nin katına siyahla tamamlanmıştır. */
 const BOY = { antenler: [3915, 3885], atbasi: [2704, 2826], derin: [4096, 4096], firildak: [4096, 3202], girdap: [4096, 2843], guneyhalka: [4096, 3815], halka: [3179, 3179], karina: [4096, 2372], kelebek: [3514, 4096], ngc1275: [4096, 3174], ngc602: [3749, 3659], orion: [4096, 4096], sombrero: [4096, 2295], stephan: [4096, 3927], sutunlar: [3927, 4096], tarantula: [3868, 3952], webbderin: [4014, 4096], yengec: [3864, 3864] };
 const BUYUT = [1, 1.6, 2.5];
@@ -46,7 +47,10 @@ export class Derin {
     this.tablo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, uniforms: { uDoku: { value: null }, uA: { value: 0 }, uPay: { value: new THREE.Vector2(1, 1) } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: 'uniform sampler2D uDoku; uniform float uA; uniform vec2 uPay; varying vec2 vUv; void main(){ vec2 k=smoothstep(vec2(0.),vec2(.05),vUv)*smoothstep(vec2(0.),vec2(.05),1.-vUv); gl_FragColor=vec4(texture2D(uDoku,vUv*uPay+vec2(0.,1.-uPay.y),-.4).rgb,k.x*k.y*uA); }' }));
-    this.tablo.renderOrder = 14; this.tablo.visible = false;
+    this.tablo.renderOrder = 14; this.tablo.visible = false; this.levha = new Levha(renderer, 1, 'graphics-optimized'); this.resim = this.tablo.material;
+    // görüntü ayrı katmandan gelirken (katman.js) sahnede yeri aynı yumuşak kenarlarla oyulur
+    this.delik = new THREE.ShaderMaterial({ transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, uniforms: this.resim.uniforms, vertexShader: this.resim.vertexShader,
+      fragmentShader: 'uniform float uA; varying vec2 vUv; void main(){ vec2 k=smoothstep(vec2(0.),vec2(.05),vUv)*smoothstep(vec2(0.),vec2(.05),1.-vUv); gl_FragColor=vec4(0.,0.,0.,k.x*k.y*uA); }' });
   }
   async doku(ad) { const c = await fetch(`derin/${ad}.webp`); if (!c.ok) throw new Error('görüntü ' + c.status); const t = new THREE.Texture(await createImageBitmap(await c.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none' })); t.flipY = false; t.anisotropy = 8; t.needsUpdate = true; return t; }
   async yukle() { this.u.uDoku.value ??= await this.doku('kucuk'); }
@@ -61,7 +65,12 @@ export class Derin {
   /** Üç boy: önünde bir tablo, geniş bir pencere, görüşü dolduran bir duvar. */
   buyut() { this.boyK = (this.boyK + 1) % BUYUT.length; }
   get enBuyuk() { return this.boyK === BUYUT.length - 1; }
-  kapat() { this.acik = null; const u = this.tablo.material.uniforms; this.tablo.visible = false; if (u.uDoku.value) { u.uDoku.value.dispose(); u.uDoku.value.image?.close?.(); u.uDoku.value = null; } }
-  adim(dt) { const u = this.tablo.material.uniforms.uA; u.value = Math.min(1, u.value + dt * 1.6); if (this.tablo.visible) { this.boySimdi += (BUYUT[this.boyK] - this.boySimdi) * Math.min(1, dt * 5); const e = this.en0 * this.boySimdi; this.tablo.scale.set(e, e / this.oran, 1); } }
+  kapat() { this.acik = null; this.levha?.kapat(); this.tablo.material = this.resim; const u = this.tablo.material.uniforms; this.tablo.visible = false; if (u.uDoku.value) { u.uDoku.value.dispose(); u.uDoku.value.image?.close?.(); u.uDoku.value = null; } }
+  adim(dt) { const u = this.tablo.material.uniforms.uA; u.value = Math.min(1, u.value + dt * 1.6); if (this.tablo.visible) { const f = BUYUT[this.boyK] - this.boySimdi; this.boySimdi = Math.abs(f) < 0.004 ? BUYUT[this.boyK] : this.boySimdi + f * Math.min(1, dt * 5); const e = this.en0 * this.boySimdi; this.tablo.scale.set(e, e / this.oran, 1); } }
+  /** Gözlükte her karede: büyük görüntü indiyse onu gözlük tek örneklemeyle çizer. İki küçük boyda yarı ölçü yeter, yıldızlar titreşmez. */
+  katmanAdim(oda) {
+    const m = this.tablo, t = this.resim.uniforms.uDoku.value, b = this.acik && t?.isCompressedTexture ? BOY[this.acik.k] : null, kat = this.enBuyuk ? 1 : 2, gx = b ? Math.floor(b[0] / kat) : 0, gy = b ? Math.floor(b[1] / kat) : 0;
+    if (!b && this.levha.l) this.levha.kapat(); this.levha.adim(!!b && m.visible && levhaOnayli() && !oda, m, m.scale.x, m.scale.y, gx, gy, t?.id, (s) => dokudanYaz(this.renderer, s, t, this.resim.uniforms.uPay.value, gx, gy, kat)); const g = this.levha.gorunur ? this.delik : this.resim; if (m.material !== g) m.material = g;
+  }
   bul(yon, mw) { let en = null, m = 2.3; const v = new THREE.Vector3(); for (const d of DERIN) { const a = v.copy(d.j).transformDirection(mw).angleTo(yon) * 57.2958; if (a < m) { m = a; en = d; } } return en; }
 }

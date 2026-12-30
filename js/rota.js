@@ -2,13 +2,15 @@
 // (süre trafiksizdir). O anki trafik için aynı iki nokta Google Haritalar'da açılır: o bağlantı anahtar istemez.
 import * as THREE from 'three';
 import { enBoy } from './dunya.js';
+import { topluBul, TOPLU_KAYNAK, topluYazi } from './toplu.js';
 import { Serit, Pinler, hazirla, kusUcusu, sureYaz, sureKisa, kmYaz, kis, R, D } from './cizim.js';
-export { kusUcusu, sureYaz, sureKisa, kmYaz };
+export { kusUcusu, sureYaz, sureKisa, kmYaz, TOPLU_KAYNAK, topluYazi };
 /** enCok: kuş uçuşu bu kadar metreden uzaksa süresi kendiliğinden sorulmaz (istenirse yine hesaplanır) */
 export const KIP = {
   araba: { ad: 'Araba', ile: 'Arabayla', val: 'auto', yol: 'routed-car', google: 'driving', renk: '#2f7bff', enCok: 2e6 },
   yaya: { ad: 'Yürüyüş', ile: 'Yürüyerek', val: 'pedestrian', yol: 'routed-foot', google: 'walking', renk: '#e0702a', enCok: 6e4 },
   bisiklet: { ad: 'Bisiklet', ile: 'Bisikletle', val: 'bicycle', yol: 'routed-bike', google: 'bicycling', renk: '#18a558', enCok: 1.5e5 },
+  toplu: { ad: 'Toplu taşıma', kisa: 'Toplu', ile: 'Toplu taşımayla', google: 'transit', renk: '#1486b8', enCok: 0 },   // yalnız istenince sorulur (toplu.js)
 };
 export const ROTA_KAYNAK = 'Yol ve süre: © OpenStreetMap katkıcıları, ODbL · hesap: Valhalla ve OSRM, FOSSGIS sunucuları';
 /** o anki trafiği gösteren bağlantı (belgesi: developers.google.com/maps/documentation/urls) */
@@ -58,6 +60,7 @@ async function osrm(a, b, kip, uz) {
 }
 /** Yollar, en iyisi önce: [{ m, s, n: nokta sayısı, la, lo, yollar, sok, tarif, uzakA, uzakB (m, seçilen yer ile yolun ucu arası), parali, feribot, cikis, inis }]; yol yoksa null */
 export async function yolBul(a, b, kip) {
+  if (kip === 'toplu') return topluBul(a, b);
   const uz = kusUcusu(a, b); let l = null, hata = null, yok = 0;
   // Valhalla uzun yolu reddeder: sınırına yakınsa doğrudan öbürü sorulur
   for (const f of uz > 1.1e6 ? [osrm] : [valhalla, osrm]) { try { l = await f(a, b, kip, uz); break; } catch (e) { console.warn(e.message); hata = e; if (e.yok) yok++; } }
@@ -93,9 +96,10 @@ export class Rota {
     if (k === 'b') return this.hesapla(degisti); degisti();
   }
   async hesapla(degisti, kip = this.kip) {
-    this.kip = kip; this.dur(); if (this.sonuc[kip]) { this.hal = 'var'; this.yerles(); degisti(); return; }
+    this.kip = kip; this.dur(); this.eski = false; const gecti = kip === 'toplu' && this.sonuc.toplu?.l.some((r) => r.kalkis < Date.now() - 60000);   // seferi kaçtıysa yeniden sorulur; yeni yanıt gelene kadar eskisi silinmez (metroda internet olmayabilir)
+    if (this.sonuc[kip] && !gecti) { this.hal = 'var'; this.yerles(); degisti(); return; }
     const no = ++this.no, { a, b } = this; this.hal = 'araniyor'; this.s.sil(); this.pinYaz('b'); degisti();
-    try { const l = await yolBul(a, b, kip); if (no !== this.no) return; if (l) this.sonuc[kip] = { l, i: 0 }; else this.yok[kip] = true; if (kip === this.kip) { this.hal = l ? 'var' : 'yok'; if (l) this.yerles(); } } catch (e) { if (no !== this.no) return; console.warn(e.message); if (kip === this.kip) this.hal = 'hata'; }   // beklerken öbür araca dönüldüyse onun yolu bozulmasın
+    try { const l = await yolBul(a, b, kip); if (no !== this.no) return; if (l) this.sonuc[kip] = { l, i: 0 }; else { this.yok[kip] = true; delete this.sonuc[kip]; } if (kip === this.kip) { this.hal = l ? 'var' : 'yok'; if (l) this.yerles(); } } catch (e) { if (no !== this.no) return; console.warn(e.message); if (kip === this.kip) { this.eski = !!this.sonuc[kip]; this.hal = this.eski ? 'var' : 'hata'; if (this.eski) this.yerles(); } }   // beklerken öbür araca dönüldüyse onun yolu bozulmasın
     degisti(); if (kip === this.kip && this.hal === 'var') this.oburleri(degisti, no);
   }
   /** öbür araçlarla ne kadar sürdüğü de düğmelerde yazsın; kullanıcının sıradaki isteğine yer bırakır */
@@ -105,6 +109,7 @@ export class Rota {
   }
   /** aynı araçla sıradaki seçenek yol */
   baska() { const q = this.sonuc[this.kip]; if (this.hal !== 'var' || q.l.length < 2) return; this.dur(); q.i = (q.i + 1) % q.l.length; this.yerles(); }
+  sec(i) { const q = this.sonuc[this.kip]; if (this.hal !== 'var' || !q.l[i]) return; this.dur(); q.i = i; this.yerles(); }
   ters(degisti) { [this.a, this.b] = [this.b, this.a]; this.sonuc = {}; this.yok = {}; this.pinYaz('a'); this.hesapla(degisti); }
   yerles() { this.s.koy(this.bulunan, KIP[this.kip].renk); this.pinYaz('b'); }
   pinYaz(k) { const q = this[k]; if (!q) return; const r = k === 'b' && this.bulunan; this.p.koy(k, q, { harf: k === 'a' ? 'A' : 'B', renk: k === 'a' ? '#1f9d55' : '#d93025', s1: r ? `${sureKisa(r.s)} · ${kmYaz(r.m)}` : k === 'a' ? 'Başlangıç' : 'Varış', s2: q.ad || '…', sira: k === 'a' ? 14 : 14.2 }); }
@@ -144,7 +149,7 @@ export class Rota {
     if (this.gez && !d.surucu) this.gez.bekle = this.gez.birakti = true;   // çubuğa dokunan kendi uçar, "devam" deyince araç kaldığı yerden
     const g = this.gez; this.arac.visible = !!g && !!r; if (!this.arac.visible) return;
     const u = this.yerAt(g.m), i = this.yerAt(Math.min(r.top, g.m + 4)), e = this.yerAt(Math.max(0, g.m - 4)), [la, lo] = enBoy(u), z = R + (d.yukseklikte(la, lo) ?? d.zemin), p = u.map((q) => q * z), v = p.map((q, k) => q - d.C[k]), m = Math.hypot(...v), f = i.map((q, k) => q - e[k]), y = _y.set(...u), F = _f.set(...f).normalize(), S = _s.crossVectors(F, y).normalize();
-    for (const q of this.arac.children) q.visible = q.name === this.kip;
+    const yuru = r.par?.findLast((q) => q.bas <= g.m)?.w; for (const q of this.arac.children) q.visible = q.name === (yuru ? 'yaya' : this.kip);
     this.arac.quaternion.setFromRotationMatrix(_m.makeBasis(S, y, F.crossVectors(y, S).negate())); this.arac.scale.setScalar(Math.max(1, m * (this.kip === 'araba' ? 0.011 : 0.018))); this.arac.position.set(...v).addScaledVector(y, 1 + m * 0.005);
   }
 }
@@ -155,6 +160,7 @@ function aracYap() {
   const insan = (y, egim) => { q(0.52, 0.72, 0.3, 0, y + 0.36, egim ? 0.1 : 0, '#ff8a3c', '#e0702a', egim); q(0.3, 0.32, 0.3, 0, y + 0.92, egim ? -0.12 : 0, '#5a3a22', '#f0c49a'); for (const x of [-0.33, 0.33]) q(0.14, 0.62, 0.16, x, y + 0.4, egim ? -0.18 : x * 0.5, '#e0702a', '#c65f20', egim ? -0.9 : x); };
   q = grup('yaya'); insan(0.85, 0); for (const x of [-0.14, 0.14]) q(0.2, 0.86, 0.22, x, 0.43, x * 1.1, '#2b3a52', '#22304a', -x * 2.4);
   q = grup('bisiklet'); insan(1.0, -0.35); for (const z of [-0.62, 0.62]) for (let i = 0; i < 4; i++) q(0.07, 0.68, 0.1, 0, 0.36, z, '#14171d', '#14171d', (i * Math.PI) / 4); q(0.08, 0.1, 1.1, 0, 0.72, 0, '#18a558', '#118243'); q(0.6, 0.07, 0.07, 0, 1.12, -0.6, '#14171d', '#14171d'); for (const x of [-0.12, 0.12]) q(0.15, 0.62, 0.17, x, 0.72, 0.05 + x, '#2b3a52', '#22304a', -0.5 + x * 2);
+  q = grup('toplu'); q(2.5, 2.5, 11, 0, 1.75, 0, '#e8eef8', '#1486b8'); q(2.54, 0.8, 10.2, 0, 2.25, 0, '#e8eef8', '#22304a'); for (const x of [-1.15, 1.15]) for (const z of [-3.6, 3.4]) q(0.36, 1, 1, x, 0.5, z, '#20242c', '#14171d'); for (const x of [-0.8, 0.8]) q(0.4, 0.24, 0.1, x, 0.95, -5.52, '#fff3c4', '#fff3c4');
   return k;
 }
 /** kamera arabanın kaç yükseklik boyu gerisinde (1,9: araba ufkun 28° altında) */

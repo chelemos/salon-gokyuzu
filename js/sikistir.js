@@ -153,9 +153,9 @@ function yari(px, en, boy) {
   }
   return o;
 }
-/** Bütün kademeler: [{ data, width, height }]. bicim 'ham' ise yalnız ilk kademe, sıkıştırmadan. */
-export function kademeler(px, en, boy, bicim) {
+/** Bütün kademeler: [{ data, width, height }]. bicim 'ham' ise yalnız ilk kademe, sıkıştırmadan. tek: yalnız birinci kademe. */
+export function kademeler(px, en, boy, bicim, tek) {
   if (bicim === 'ham') return [{ data: new Uint8Array(px.buffer.slice(0)), width: en, height: boy }];
   const f = { astc, bc7, etc, dxt }[bicim], a = [];
-  for (;;) { a.push({ data: f(px, en, boy), width: en, height: boy }); if (en === 1 && boy === 1) return a; px = yari(px, en, boy); en = Math.max(1, en >> 1); boy = Math.max(1, boy >> 1); }
+  for (;;) { a.push({ data: f(px, en, boy), width: en, height: boy }); if (tek || (en === 1 && boy === 1)) return a; px = yari(px, en, boy); en = Math.max(1, en >> 1); boy = Math.max(1, boy >> 1); }
 }

@@ -8,6 +8,7 @@ import { Saturn } from './saturn.js';
 import { Panel } from './panel.js';
 import { Gezi } from './gezi.js';
 import { Netlik } from './netlik.js';
+import { ortuAyarla, katmanSifirla } from './katman.js';
 import { hikaye, KARSILAMA, anlat, sesAcik, sesAyarla, sus } from './anlatim.js';
 
 const $ = (s) => document.querySelector(s);
@@ -269,7 +270,7 @@ function panelOnde(e) {
 function tikla(e) {
   const p = panelOnde(e);
   if (p) {
-    const b = panel.dugme(p.uv); if (!b) panelTut(e, 'tetik'); else if (!gezi.konfor.karanlik) { titret(e, 0.4, 25); bas_(b.id); } return;
+    const b = panel.dugme(p.uv); if (!b) panelTut(e, 'tetik'); else if (!gezi.konfor.karanlik) { titret(e, 0.4, 25); panel.basildi(); bas_(b.id); } return;
   }
   if (gezi.gezide) {
     // elde: kısa birleştirme seçer, birleşik tutmak gösterilen yöne uçurur
@@ -398,12 +399,13 @@ function kareCiz(ms, kare) {
     basla = true; const f = v1.copy(basYon).setY(0).normalize();
     ortak.uMerkez.value.set(bas.x + f.x * 0.7, Math.max(ortak.uMerkez.value.y, bas.y + 0.5), bas.z + f.z * 0.7);
     kuzey = Math.atan2(f.x, f.z); panelYerlestir(); panel.ac(true); hedefYaricap = 1.35;
+    if (surecek) { const k = surecek; surecek = null; karsilandi = true; gezi.devamEt(k); }
     if (!karsilandi) { karsilandi = true; gezi.kart = true; gezi.kartSure = 45; anlat('karsilama'); }
     if (saturn.hal === 'burada' || saturn.hal === 'geliyor') { for (const e of eller) birak(e); cagir(); sus(); }
   }
   if (!xr) zamanAkiyor = false;
   if (cikis && zaman > cikis) { cikis = 0; gezi.uzayaCik(); }
-  if (xr) { if (!gezi.gezide) tavanBul(kare); ellerAdim(dt); if (panel.visible) panel.lookAt(bas); }
+  if (xr) { if (!gezi.gezide) tavanBul(kare); ellerAdim(dt); if (panel.visible) panel.lookAt(bas); panel.katmanAdim(renderer, dt, bas, gezi.konfor.oda.visible); ortuAyarla(renderer, gezi.ortulu(bas)); }
   const k = 1 - Math.exp(-2.2 * dt), u = ortak;
   const fark = hedefKayma - gok.kayma;
   if (Math.abs(fark) > 500) gok.kayma += fark * (1 - Math.exp(-3 * dt)); else gok.kayma = hedefKayma;
@@ -483,11 +485,26 @@ function araAc() {
   // gözlükte de form açık kalmalı: gizlenirse odak ve klavye kapanır
   araniyor = true; $('#ara').hidden = false; k.value = xrKip ? gezi.ar.yazi : ''; k.focus();
 }
-/** Rotayı Google Haritalar'da açar (o anki trafik orada). Gözlükte önce gezintiden çıkılır: yeni sekme ancak sayfadayken açılır, bağlantı ekranda bekler. */
+/** Dış sayfa (Google Haritalar gibi). Gözlükte tarayıcı penceresi gezinti sürerken görünmez: yer saklanır, gezintiden çıkılır ve sayfa aynı sekmede
+    kendiliğinden açılır (yeni sekme ikinci bir basış isterdi). Geri dönünce tek düğmeyle aynı yerden sürer. Açılmazsa bağlantı ortada durur. */
+let gidilecek = null, donus = null; const DONUS = 'sg-don';
 function googleAc(u, yazi = 'Rotanı Google Haritalar\'da aç: şu anki trafikle süre') {
-  const a = $('#google'); a.href = u; a.textContent = yazi; a.hidden = !xrKip; if (!xrKip) { window.open(u, '_blank', 'noopener'); return; } renderer.xr.getSession()?.end();
+  if (!xrKip) { $('#google').hidden = true; window.open(u, '_blank', 'noopener'); return; }
+  try { sessionStorage.setItem(DONUS, JSON.stringify({ t: Date.now(), ...gezi.kaldigin() })); } catch { /* gizli sekme: dönüşte baştan başlar */ }
+  const a = $('#google'); a.href = u; a.textContent = yazi; gidilecek = u; renderer.xr.getSession()?.end();
+  setTimeout(() => { if (gidilecek === u) { gidilecek = null; disari(u); } }, 2500);   // gözlük oturumun bittiğini bildirmezse de sayfa açılsın
 }
-$('#google').addEventListener('click', () => { $('#google').hidden = true; });
+/** Sayfa açılmadıysa (bağlantıyı telefonda Haritalar uygulaması yakalamış olabilir) buradayız: dönüş düğmesi çıkar, bağlantı altında durur */
+let disZaman = 0, disBekle = false; function disari(u) { disBekle = true; location.assign(u); clearTimeout(disZaman); disZaman = setTimeout(() => { if (xrKip) return; donusBak(); $('#google').hidden = false; }, 3500); }
+addEventListener('pagehide', () => clearTimeout(disZaman));
+$('#google').addEventListener('click', () => { clearTimeout(disZaman); donusBak(); $('#google').hidden = true; });
+/** Dış sayfadan dönüldüyse gözlük düğmesi "Kaldığın yere dön" olur ve ortada durur */
+function donusBak() {
+  let k = null; try { k = JSON.parse(sessionStorage.getItem(DONUS) ?? 'null'); } catch { /* bozuksa yok say */ } if (k && !(Date.now() - k.t < 6 * 3600e3)) k = null;
+  donus = k; document.body.classList.toggle('donus', !!k); $('#gir').textContent = k ? 'Kaldığın yere dön' : 'Gözlükle gir'; if (k) $('#google').hidden = true;
+}
+const donusSil = () => { clearTimeout(disZaman); donusBak(); try { sessionStorage.removeItem(DONUS); } catch { /* gizli sekme */ } const k = donus; donus = null; donusBak(); return k; };
+addEventListener('pageshow', (e) => { disBekle = false; if (e.persisted) donusBak(); });
 $('#ara').addEventListener('submit', (e) => { e.preventDefault(); const k = $('#ara input'); if (k.value) gezi.ara(k.value); k.value = ''; k.blur(); });
 $('#ara input').addEventListener('input', (e) => { if (gezi.menu !== 'arama') { if (!e.target.value) return; gezi.ar = null; gezi.aramaBasla(); } gezi.aramaYaz(e.target.value); });
 $('#ara input').addEventListener('blur', () => { const k = $('#ara input'); araniyor = false; if (xrKip) $('#ara').hidden = true; if (xrKip && k.value) { gezi.ara(k.value); k.value = ''; } });
@@ -497,12 +514,12 @@ async function xrBul() {
   if (new URLSearchParams(location.search).has('dene')) await window.__benzetici?.();
   if (!navigator.xr) return;
   for (const k of ['immersive-ar', 'immersive-vr']) if (await navigator.xr.isSessionSupported(k).catch(() => false)) {
-    const b = $('#gir'); b.hidden = false; b.onclick = () => gir(k); return;
+    const b = $('#gir'); b.hidden = false; b.onclick = () => gir(k); donusBak(); return;
   }
 }
-let gezi = null, kuzeyLazim = false; const netlik = new Netlik(renderer.xr);
+let gezi = null, kuzeyLazim = false, surecek = null; const netlik = new Netlik(renderer.xr);
 async function gir(kip) {
-  const b = $('#gir'); b.disabled = true;
+  const b = $('#gir'); b.disabled = true; if (disBekle) { disBekle = false; window.stop(); }   // yavaş açılan dış sayfa, gözlüğe dönüldükten sonra oturumu kapatmasın
   try {
     const s = await navigator.xr.requestSession(kip, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'plane-detection', 'layers'] });
     renderer.xr.setReferenceSpaceType('local-floor'); netlik.hazirla();
@@ -515,10 +532,11 @@ async function gir(kip) {
       gezi.bitir(); oda.visible = true; cikis = 0; kuzeyLazim = false;
       saturn.hal = 'yok'; saturn.visible = false; kamera.position.set(0, 1.6, 0.6); kamera.scale.set(1, 1, 1); kamera.fov = 70;
       ortak.uMerkez.value.set(0, 2.6, -0.5); hedefYaricap = 1.5; bakisAyarla(0); bakUygula(); setTimeout(boyutla, 0); $('#ust').hidden = false; yenile();
+      if (gidilecek) { const u = gidilecek; gidilecek = null; $('#google').hidden = false; setTimeout(() => disari(u), 60); }
     });
-    $('#panel').hidden = $('#google').hidden = true;
+    $('#panel').hidden = $('#google').hidden = true; surecek = donusSil();
     await renderer.xr.setSession(s);
-    xrAyar('salon');
+    katmanSifirla(); xrAyar('salon'); panel.oturum();
     // görünüm yeniden ortalanınca (Meta düğmesine uzun basış) eski yerler ve kuzey geçersizdir: yeniden kur, kuzeyi iste
     renderer.xr.getReferenceSpace()?.addEventListener('reset', () => { if (gezi.gezide) { basla = false; kuzeyLazim = true; tavanBulundu = false; return; } basla = false; tavanBulundu = false; ortak.uYaricap.value = 0; kuzeyKip = true; yenile(); });
     yenile();

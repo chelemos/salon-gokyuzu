@@ -16,14 +16,15 @@ export function hazirla(r) {
   if (r.u) return r; const n = r.n; r.u = new Float64Array(n * 3); r.t = new Float64Array(n); let m = 0;
   for (let i = 0; i < n; i++) { const q = nokta(r.la[i], r.lo[i]); r.u.set(q, i * 3); if (i) m += R * Math.hypot(q[0] - r.u[i * 3 - 3], q[1] - r.u[i * 3 - 2], q[2] - r.u[i * 3 - 1]); r.t[i] = m; } r.top = m; return r;
 }
-const VS = `uniform vec3 uYer,uMerkez; uniform float uGen,uEnAz,uKalk; attribute vec3 teget; attribute vec2 yol; varying float vY,vM,vW;
-void main(){ vec3 q=position+uYer, dik=normalize(position+uMerkez), k=normalize(cross(teget,-q)); float d=length(q), w=max(uEnAz,d*uGen); vY=yol.x*1.06; vM=yol.y; vW=w;
+const VS = `uniform vec3 uYer,uMerkez; uniform float uGen,uEnAz,uKalk; attribute vec3 teget; attribute vec2 yol; attribute vec4 renk; varying float vY,vM,vW; varying vec4 vR;
+void main(){ vR=renk;  vec3 q=position+uYer, dik=normalize(position+uMerkez), k=normalize(cross(teget,-q)); float d=length(q), w=max(uEnAz,d*uGen); vY=yol.x*1.06; vM=yol.y; vW=w;
   // şerit hep göze dönük (yandan bakınca incelmesin); derinliği göze %3 yaklaştırılır ki alt yarısı toprağa gömülmesin
   vec4 v=modelViewMatrix*vec4(position+k*yol.x*w*1.06+dik*(1.1+d*uKalk),1.), y=projectionMatrix*vec4(v.xyz*.97,1.); gl_Position=projectionMatrix*v; gl_Position.z=y.z/y.w*gl_Position.w; }`;
-const FS = `uniform vec3 uRenk; uniform float uSay,uZaman,uGecti,uOk; varying float vY,vM,vW;
-void main(){ float a=abs(vY); vec3 r=vM<uGecti?vec3(.52,.57,.66):uRenk, c=mix(r,vec3(1.),smoothstep(.70,.78,a));
+const FS = `uniform vec3 uRenk; uniform float uSay,uZaman,uGecti,uOk; varying float vY,vM,vW; varying vec4 vR;
+void main(){ float a=abs(vY); vec3 r=vM<uGecti?vec3(.52,.57,.66):vR.a<-.5?uRenk:vR.rgb, c=mix(r,vec3(1.),smoothstep(.70,.78,a));
   // yürüyen oklar gidiş yönünü gösterir; araları çizginin kalınlığına göre
   float p=exp2(floor(log2(max(vW,.01))+.5))*9., f=fract(vM/p-uZaman*.22+a*.12), ok=smoothstep(.0,.02,f)*(1.-smoothstep(.09,.11,f))*step(a,.62)*uOk;
+  if(vR.a>.5){ if(fract(vM/(p*.22))>.6) discard; ok=0.; }   // toplu taşımada yürünen yer kesik çizgi
   c=mix(c,vec3(1.),ok*.9); gl_FragColor=vec4(c,uSay*(1.-smoothstep(.94,1.05,a))); }`;
 
 /** Yeryüzüne serilen çizgi. Yükseklik o an yüklü araziden okunur; uzaklaştıkça seyrek nokta. */
@@ -38,6 +39,11 @@ export class Serit {
     });
   }
   koy(r, renk) { this.r = hazirla(r); this.u.uRenk.value.set(renk).convertLinearToSRGB(); this.u.uGecti.value = 0; this.kurT = -9; }
+  /** r.par: [{ bas: metre, renk, w: kesik çizgi }] varsa her parça kendi renginde; yoksa a = -1, çizginin tek rengi */
+  renkler(T) {
+    const o = new Float32Array(T.length * 8), p = this.r.par; if (!p) { o.fill(-1); return o; } const c = p.map((q) => { const k = new THREE.Color(q.renk).convertLinearToSRGB(); return [k.r, k.g, k.b, q.w ? 1 : 0]; }); let k = 0;
+    T.forEach((m, i) => { while (k + 1 < p.length && p[k + 1].bas <= m) k++; o.set(c[k], i * 8); o.set(c[k], i * 8 + 4); }); return o;
+  }
   sil() { this.r = null; this.merkez = null; this.kurT = -9; for (const m of this.mesh) m.visible = false; this.mesh[0].geometry.dispose(); }
   kur() {
     const r = this.r, d = this.d; if (!r) return; const C = d.C, yk = d.yukseklikSira(), P = [], T = [], K = []; let son = -1e9, oncekiVar = false; const uf = Math.cos(Math.min(3, d.ufuk ?? 3)), cu = d.U;
@@ -52,7 +58,7 @@ export class Serit {
     }
     const n = T.length, pos = new Float32Array(n * 6), teg = new Float32Array(n * 6), yol = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1) * 3, b = Math.min(n - 1, i + 1) * 3, t = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], l = Math.hypot(...t) || 1; for (let s = 0; s < 2; s++) { const o = (i * 2 + s) * 3; for (let k = 0; k < 3; k++) { pos[o + k] = P[i * 3 + k]; teg[o + k] = t[k] / l; } yol[(i * 2 + s) * 2] = s ? 1 : -1; yol[(i * 2 + s) * 2 + 1] = T[i]; } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('teget', new THREE.BufferAttribute(teg, 3)); g.setAttribute('yol', new THREE.BufferAttribute(yol, 2)); g.setIndex(new THREE.BufferAttribute(n > 32000 ? new Uint32Array(K) : new Uint16Array(K), 1));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('teget', new THREE.BufferAttribute(teg, 3)); g.setAttribute('yol', new THREE.BufferAttribute(yol, 2)); g.setAttribute('renk', new THREE.BufferAttribute(this.renkler(T), 4)); g.setIndex(new THREE.BufferAttribute(n > 32000 ? new Uint32Array(K) : new Uint16Array(K), 1));
     this.mesh[0].geometry.dispose(); this.merkez = C.slice(); this.u.uMerkez.value.set(...C); for (const m of this.mesh) { m.geometry = g; m.visible = true; } this.kurH = d.h; this.kurKaro = d.karoNo; this.kurT = this.zaman; this.noktaSay = n;
   }
   /** her kare; gerekiyorsa yeniden kurulur: yeni karo geldiyse yükseklikler, yer ya da yükseklik değiştiyse nokta sıklığı değişir */
@@ -83,12 +89,31 @@ export class Pinler {
   temizle() { for (const k in this.pin) this.sil(k); }
   /** ışının değdiği işaret (öndeki) */
   bul(o, d) { const l = Object.values(this.pin).filter((m) => m.visible); if (!l.length || !this.g.visible) return null; (this.isin ??= new THREE.Raycaster()).set(o, d); const h = this.isin.intersectObjects(l, false).sort((a, b) => b.object.renderOrder - a.object.renderOrder)[0]; return h ? h.object.userData : null; }
+  /** yerin baştan görünen yönü (ufkun altındaysa null); sonuç _v'de */
+  yon(u, q, bas) { const d = this.d, B = d.B, ic = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; if (ic(u, d.U) < Math.cos(Math.min(3, d.ufuk ?? 3))) return null; const z = R + (d.yukseklikte(q.la, q.lo) ?? d.zemin), v = u.map((w, i) => w * z - d.C[i]); return _v.set(ic(v, B.r), ic(v, B.y), -ic(v, B.f)).multiplyScalar(d.s).add(d.A).sub(bas); }
   adim(bas, acik) {
-    const d = this.d; this.g.visible = acik && d.ic.visible; if (!this.g.visible) return; const B = d.B, ic = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], uf = Math.cos(Math.min(3, d.ufuk ?? 3));
+    const d = this.d; this.g.visible = acik && d.ic.visible; if (!this.g.visible) return;
     for (const k in this.pin) {
-      const m = this.pin[k], { u, q, boy, oran } = m.userData; if (ic(u, d.U) < uf) { m.visible = false; continue; } m.visible = true;
-      const z = R + (d.yukseklikte(q.la, q.lo) ?? d.zemin), v = u.map((w, i) => w * z - d.C[i]); _v.set(ic(v, B.r), ic(v, B.y), -ic(v, B.f)).multiplyScalar(d.s).add(d.A).sub(bas); const g = UZ / _v.length(), b = UZ * 0.082 * boy; m.position.copy(bas).addScaledVector(_v, g); m.scale.set(b * oran, b, 1); m.lookAt(bas); m.updateMatrixWorld();
+      const m = this.pin[k], { u, q, boy, oran } = m.userData; if (!(m.visible = !!this.yon(u, q, bas))) continue; const g = UZ / _v.length(), b = UZ * 0.082 * boy; m.position.copy(bas).addScaledVector(_v, g); m.scale.set(b * oran, b, 1); m.lookAt(bas); m.updateMatrixWorld();
     }
+  }
+}
+
+/** 360 derece fotoğrafların haritadaki yerleri. Üst üste binenlerden biri görünür (yaklaşınca açılırlar); aynı yerdekiler tek işarette. */
+export class FotoPin extends Pinler {
+  constructor(dunya, sahne, foto) {
+    super(dunya, sahne); this.t = 0; this.l = [];
+    for (const f of foto) { if (f.la === undefined) continue; const g = this.l.find((q) => Math.abs(q.la - f.la) < 0.02 && Math.abs(q.lo - f.lo) < 0.025); if (g) g.f.push(f); else this.l.push({ la: f.la, lo: f.lo, f: [f], u: nokta(f.la, f.lo) }); }
+    this.l.forEach((g, i) => { g.k = 'f' + i; g.ad = g.f[0].ad + (g.f.length > 1 ? ` +${g.f.length - 1}` : ''); g.en = 0.004 * (g.ad.length + 4.5); });
+  }
+  /** en yakın fotoğraf yeri, m metreden yakınsa */
+  yakin(la, lo, m) { let en = null, u = m; const c = Math.cos(la * D); for (const g of this.l) { const w = Math.hypot(g.la - la, (((g.lo - lo + 540) % 360) - 180) * c) * 111200; if (w < u) { u = w; en = g; } } return en; }
+  adim(bas, acik, dt = 0) {
+    super.adim(bas, acik); if (!this.g.visible || (this.t -= dt) > 0) return; this.t = 0.2;
+    const al = [], sira = [...this.l].sort((a, b) => !!this.pin[b.k] - !!this.pin[a.k]);   // görünenler önce: işaretler titremesin
+    for (const g of sira) { const v = al.length < 28 && this.yon(g.u, g, bas); if (!v) continue; const f = v.clone().normalize(), r = new THREE.Vector3(-f.z, 0, f.x).normalize(), y = r.clone().cross(f); if (!al.some((q) => Math.abs(q.f.dot(r)) < g.en + q.g.en && Math.abs(q.f.dot(y)) < 0.058 && q.f.dot(f) > 0)) al.push({ g, f }); }
+    for (const g of this.l) if (this.pin[g.k] && !al.some((q) => q.g === g)) this.sil(g.k);
+    let n = 0; for (const { g } of al) if (!this.pin[g.k]) { this.koy(g.k, g, { harf: '360', renk: '#00796b', s1: g.ad, boy: 0.75, sira: 14.1, oge: g }); if (++n > 3) { this.t = 0; break; } }   // karede en çok dört yeni yazı
   }
 }
 

@@ -1,6 +1,7 @@
 // Gözlükteki panel: başlık, yazı ve düğmeler tuvale çizilir. Aynı durum gözlüksüz görünümde HTML olarak gösterilir.
 import * as THREE from 'three';
 import { keskin } from './netlik.js';
+import { Levha, levhaOnay, levhaOnayli, tuvaldenYaz } from './katman.js';
 const G = 1200, Y = 860, EN = 0.72;
 const YT = 'system-ui, "Segoe UI", Roboto, sans-serif';
 /** gözlükteki Türkçe klavye; her satır eşit genişlikte tuşlara bölünür. Uzun adlar: [kimlik, yazı, pay] */
@@ -16,15 +17,33 @@ export class Panel extends THREE.Mesh {
     this.visible = false;
     // tuş ve liste vurgusu ayrı bir yaprak: ışın gezinirken koca tuval her tuşta yeniden yüklenmesin
     const v = document.createElement('canvas'); v.width = 128; v.height = 64; const vx = v.getContext('2d'); vx.fillStyle = '#fff'; vx.beginPath(); vx.roundRect(1, 1, 126, 62, 14); vx.fill(); this.vurgu = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(v), color: '#7fa8ff', transparent: true, opacity: 0.38, depthWrite: false })); this.vurgu.renderOrder = 15.1; this.vurgu.visible = false; this.add(this.vurgu);
+    // yazı ayrı katmandan gelirken (katman.js) göz resminde panelin yeri oyulur; ince çerçeve burada çizilir, iki resmin birleştiği yeri örter
+    const s = new THREE.Shape(), w = G / 2 - 3, h = Y / 2 - 3, r = 49; s.moveTo(-w + r, -h); s.lineTo(w - r, -h); s.absarc(w - r, -h + r, r, -Math.PI / 2, 0); s.lineTo(w, h - r); s.absarc(w - r, h - r, r, 0, Math.PI / 2); s.lineTo(-w + r, h); s.absarc(-w + r, h - r, r, Math.PI / 2, Math.PI); s.lineTo(-w, -h + r); s.absarc(-w + r, -h + r, r, Math.PI, Math.PI * 1.5);
+    this.delik = new THREE.Mesh(new THREE.ShapeGeometry(s, 10), new THREE.ShaderMaterial({ transparent: true, blending: THREE.NoBlending, uniforms: { uB: { value: new THREE.Vector3(w, h, r) } }, vertexShader: 'varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'uniform vec3 uB; varying vec2 vP; void main(){ vec2 q=abs(vP)-uB.xy+uB.z; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-uB.z, w=fwidth(d), k=smoothstep(-8.-w,-8.,d); vec3 c=mix(vec3(.039,.063,.133),vec3(.218,.281,.436),smoothstep(-3.-w,-3.,d)); gl_FragColor=vec4(c*k,k); }' }));
+    this.delik.scale.setScalar(EN / G); this.delik.renderOrder = 15; this.delik.visible = false; this.delik.raycast = () => {}; this.add(this.delik); this.surum = 0; this.levha = null; this.acis = []; this.bekleyis = 0; this.vaz = false;
   }
+  yeni() { this.surum++; this.t.needsUpdate = true; }
+  /** Gözlükte her karede: olabiliyorsa yazı ayrı katmandan gelir, daha keskin okunur. Bu yol her gözlükte sınanamadı: ilk kez açıldığında 25 saniye
+      hiçbir düğmeye basılmazsa (panel görünmüyor olabilir) eski yola dönülür; art arda dört kez aç-kapa yapılırsa da öyle. */
+  katmanAdim(r, dt, bas, oda) {   // oda: gerçek oda görünüyor (halkanın dışındasın), panel onun önünü kapatmasın. uzak: yazı ekrandan sık, kademesiz katman kıpırdar
+    const u = this.getWorldPosition(this._v ??= new THREE.Vector3()).distanceTo(bas); this.uzak = u > (this.uzak ? 1.7 : 1.9);
+    const k = (this.levha ??= new Levha(r, 2, 'text-optimized')); k.adim(this.visible && !this.vaz && !oda && !this.uzak, this, EN, (EN * Y) / G, G, Y, this.surum, (s) => tuvaldenYaz(r, s, this.x.canvas));
+    const g = k.gorunur; if (g !== this.delik.visible) { this.delik.visible = g; this.material.visible = !g; }
+    if (g && !levhaOnayli() && (this.bekleyis += dt) > 25) this.vaz = true;
+  }
+  /** oturum başı */
+  oturum() { this.vaz = false; this.bekleyis = 0; this.acis = []; }
+  /** panelin bir düğmesine basıldı: demek ki görünüyor */
+  basildi() { this.acis = []; if (this.delik.visible) levhaOnay('1'); }
   /** Tuval yüklemesi pahalı: yalnız görünürken ve değişince çizilir. */
   goster(d) { this.durum = d; if (!this.visible) return; const k = JSON.stringify(d); if (k !== this.son) { this.son = k; this.ciz(); } }
-  ac(a) { this.visible = a; this.son = ''; if (a && this.durum) this.goster(this.durum); }
+  ac(a) { if (a && !this.visible && this.levha?.l) { const t = performance.now(); this.acis = [...this.acis.filter((q) => t - q < 12000), t]; if (this.acis.length > 3) { this.vaz = true; levhaOnay('0'); } } this.visible = a; this.son = ''; if (a && this.durum) this.goster(this.durum); }
   tut(n) { if (n !== this.tutamak) { this.tutamak = n; this.ciz(); } }
   ciz() {
     const { x, durum: d } = this; if (!d) return;
     x.clearRect(0, 0, G, Y);
-    x.fillStyle = 'rgba(10,16,34,.93)'; x.beginPath(); x.roundRect(4, 4, G - 8, Y - 8, 48); x.fill();
+    x.fillStyle = 'rgb(10,16,34)'; x.beginPath(); x.roundRect(4, 4, G - 8, Y - 8, 48); x.fill();
     x.strokeStyle = 'rgba(140,175,255,.35)'; x.lineWidth = 3; x.stroke();
     // tutamak: buradan (ya da düğme olmayan her yerden) tutup taşınır
     x.fillStyle = ['rgba(159,182,232,.5)', '#9fc0ff', '#ffce7a'][this.tutamak]; x.beginPath(); x.roundRect(G / 2 - 130, 20, 260, 16, 8); x.fill();
@@ -58,7 +77,7 @@ export class Panel extends THREE.Mesh {
       x.fillText(b.ad, k.x + gen / 2, k.y + yuk / 2 + 2);
       return k;
     }).concat(satirlar);
-    this.vurguKoy(); this.t.needsUpdate = true;
+    this.vurguKoy(); this.yeni();
   }
   /** Liste satırları: ad, altında ayrıntı, sağda uzaklık; harf varsa haritadaki işaretiyle aynı yuvarlak */
   listeCiz(l, sut, y0) {
@@ -81,7 +100,7 @@ export class Panel extends THREE.Mesh {
       for (const [id, ad, pay] of l) { const k = { b: { id: 'tus:' + id, ad }, x: px, y, g: bir * pay, h: 68, sade: true }; x.fillStyle = id === 'ara' ? '#8a5a1e' : id.length > 1 ? '#2b3f78' : '#22315c'; x.beginPath(); x.roundRect(k.x, k.y, k.g, k.h, 14); x.fill(); x.fillStyle = '#fff'; x.font = `600 ${id.length > 1 ? 30 : 38}px ${YT}`; x.fillText(ad, k.x + k.g / 2, k.y + 36); this.kutular.push(k); px += k.g + 8; }
       y += 76;
     }
-    x.textAlign = 'left'; this.vurguKoy(); this.t.needsUpdate = true;
+    x.textAlign = 'left'; this.vurguKoy(); this.yeni();
   }
   vurguKoy() { const k = this.ustunde && this.kutular.find((q) => q.sade && q.b.id === this.ustunde), v = this.vurgu; v.visible = !!k; if (k) { v.position.set(((k.x + k.g / 2) / G - 0.5) * EN, (0.5 - (k.y + k.h / 2) / Y) * ((EN * Y) / G), 0.0015); v.scale.set((k.g / G) * EN, (k.h / G) * EN, 1); } }
   sar(m, en) {

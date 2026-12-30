@@ -6,12 +6,14 @@ import { Istasyon, ARAC } from './istasyon.js';
 import { Derin, DERIN } from './derin.js';
 import { Konfor, ElGorunumu } from './konfor.js';
 import { YER, KAT, TUR, IL, yerBul } from './yerler.js';
-import { Foto, FOTO } from './foto.js';
+import { Foto, FOTO, FKAT } from './foto.js';
 import { Oklar, SOKAK_YER, SOKAK_KAYNAK, enYakin, komsular, duzeltme, duzelt, yonu } from './sokak.js';
 import { katmanVar, katmanAcik, katmanAyarla } from './katman.js';
 import * as Bilgi from './bilgi.js';
-import { Rota, KIP, ROTA_KAYNAK, sureYaz, sureKisa, kmYaz, kusUcusu, googleBag, ARKA } from './rota.js';
-import { Pinler, Olcum, olcuYaz, alanYaz } from './cizim.js';
+import { saat } from './toplu.js';
+import { ulkeAt } from './ulusal.js';
+import { Rota, KIP, ROTA_KAYNAK, TOPLU_KAYNAK, topluYazi, sureYaz, sureKisa, kmYaz, kusUcusu, googleBag, ARKA } from './rota.js';
+import { Pinler, FotoPin, Olcum, olcuYaz, alanYaz } from './cizim.js';
 import * as Yer from './yerbul.js';
 const { ARA_KAYNAK } = Yer;
 /** kendi listemizde olan yer, haritadan gelen aynı adlı kaydıyla iki kez görünmesin */
@@ -28,6 +30,7 @@ const GORUNTU = {
   Uranus: 'Uranüs\'e bir tek Voyager 2 uğradı (1986). Gözle böyle düz görünür.', Neptune: 'Neptün\'e bir tek Voyager 2 uğradı (1989). Renk ve desen yaklaşık.',
 };
 const TURLAR = [{ k: 'gunes', ad: 'Güneş Sistemi turu', uzay: true, d: ['Sun', 'Mercury', 'Venus', 'Earth', 'Moon', 'Mars', 'Jupiter', 'europa', 'Saturn', 'titan', 'Uranus', 'Neptune', 'Pluto', 'voyager'] }, ...TUR];
+const FTUR = Object.entries(FKAT).map(([k, ad]) => ({ k: 'f' + k, ad: `360° ${ad} turu`, foto: true, d: FOTO.filter((q) => q.kat === k).map((q) => q.k) }));
 const sayi = (n) => Math.round(n).toLocaleString('tr-TR');
 const sure = (s) => (s < 90 ? `${s.toFixed(1).replace('.', ',')} saniye` : s < 5400 ? `${Math.round(s / 60)} dakika` : `${Math.floor(s / 3600)} saat ${Math.round((s % 3600) / 60)} dakika`);
 const metre = (m) => (m < 1000 ? `${sayi(m)} m` : m < 20000 ? `${(m / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} km` : `${sayi(m / 1000)} km`);
@@ -43,10 +46,12 @@ export class Gezi {
   kur() {
     if (this.uzay) return; const b = this.b;
     this.uzay = new Uzay(b.renderer); this.dunya = new Dunya(); this.ist = new Istasyon(); this.derin = new Derin(b.renderer);
-    this.rota = new Rota(this.dunya, b.sahne3); this.rota.takip = () => !b.xr; this.olc = new Olcum(this.dunya, b.sahne3); this.bulPin = new Pinler(this.dunya, b.sahne3); b.sahne3.add(this.uzay.kok, this.dunya.kok, this.dunya.hava, this.dunya.adG, this.ist.kok, this.ist.isik, this.derin.tablo); b.S.yildizG.add(this.derin.kok);
+    this.rota = new Rota(this.dunya, b.sahne3); this.rota.takip = () => !b.xr; this.olc = new Olcum(this.dunya, b.sahne3); this.bulPin = new Pinler(this.dunya, b.sahne3); this.fotoPin = new FotoPin(this.dunya, b.sahne3, FOTO); b.sahne3.add(this.uzay.kok, this.dunya.kok, this.dunya.hava, this.dunya.adG, this.ist.kok, this.ist.isik, this.derin.tablo); b.S.yildizG.add(this.derin.kok);
     this.uzay.hesapla(b.gok.tarih); this.uzay.yukle(); this.derin.yukle().catch(() => {});
   }
   get gezide() { return this.yer !== 'salon'; }
+  /** Sahne görüşü bütünüyle kaplıyor mu: kamera görüntüsüne gerek yok (katman.js ortuAyarla). Halkanın kenarına yaklaşınca ya da salona dönerken kamera önceden açılsın. */
+  ortulu(bas) { const k = this.konfor, u = Math.hypot(bas.x - k.merkez.x, bas.z - k.merkez.z); return (this.ortu = this.gezide && !this.cikiyor && !k.oda.visible && u < (this.ortu ? 0.5 : 0.35)); }
   /** sayfalı listelerde sayfa düğmeleri; tek sayfaysa yok */
   sayfali(l, n = 12) { const s = Math.max(1, Math.ceil(l.length / n)); this.sayfa = (this.sayfa + s) % s; return { l: l.slice(this.sayfa * n, this.sayfa * n + n), alt: s > 1 ? `Sayfa ${this.sayfa + 1} / ${s}` : '', d: s > 1 ? [{ id: 'sayfa-', ad: '‹ Önceki' }, { id: 'sayfa+', ad: 'Sonraki ›' }] : [] }; }
 
@@ -61,10 +66,26 @@ export class Gezi {
       fn?.(); const s = this.sonra; this.sonra = null; s?.(); b.yenile();
     }, tut);
   }
+  /** Dış sayfaya giderken bırakılan yer; devamEt aynı yere, aynı yöne, aynı rotayla döner (ana.js googleAc) */
+  kaldigin() {
+    const d = this.dunya, r = this.rota, f = this.yer === 'foto' ? this.foto.acik : null, y = this.yerAd, o = { yer: this.yer, menu: this.menu };
+    if (this.yer === 'dunya') Object.assign(o, { la: d.la, lo: d.lo, h: d.h, az: this.bakisAz(), ad: y && { ad: y.ad, la: y.la, lo: y.lo, h: y.h } });
+    else if (f) o.foto = f.sokak ? { la: f.la, lo: f.lo, ad: f.adYer?.ad ?? f.ad ?? '', az: this.sokakAz() } : f.id;
+    if (r?.a && r.b) o.rota = { a: r.a, b: r.b, kip: r.kip }; if (this.menu === 'kart' && this.kartQ) o.kart = { ad: this.kartQ.ad, tur: this.kartQ.tur, adres: this.kartQ.adres, osm: this.kartQ.osm, la: this.kartQ.la, lo: this.kartQ.lo };
+    return o;
+  }
+  devamEt(o) {
+    const b = this.b, f = typeof o.foto === 'string' && FOTO.find((q) => q.id === o.foto); if (f) { this.fotoyaGit(f); return; }
+    const la = o.la ?? o.foto?.la, lo = o.lo ?? o.foto?.lo, h = o.h ?? 300, az = o.az ?? o.foto?.az ?? 0; if (!Number.isFinite(la + lo + h)) return; this.kur(); this.dunya.kur(b.renderer);
+    this.gec('dunya', () => { this.geceDoku(); if (!this.dunya.kure) this.kureKur(); this.dunya.varis(la, lo, h); this.dunya.koy(la, lo, h, { bas: b.bas, yon: b.basYon, az }); this.havaSil(); this.yerAd = o.ad ?? null; this.dunyaGordu = true; }, { yazi: 'Kaldığın yer', bekle: () => this.dunya.hazir, enAz: 0.6, enCok: 6, bitti: () => {
+      this.dunya.hedefN = null; this.havaBak(la, lo); const r = o.rota; if (r) { this.rota.kip = r.kip; this.rotaNokta(r.a); this.rotaNokta(r.b); if (o.menu !== 'rota' && o.menu !== 'tarif') this.menu = 'ana'; }
+      if (o.foto) { this.sokagaGir({ la, lo, ad: o.foto.ad }); return; } if (o.kart && o.menu === 'kart') this.kartAc(o.kart, false); b.yenile();
+    } });
+  }
   /** ilk denemede gelmeyen görüntüler her girişte yeniden istenir */
   tamamla() { this.uzay.yukle(); this.derin.yukle().catch(() => {}); }
   uzayaCik(id = 'Earth') { this.kur(); this.tamamla(); this.gec('uzay', () => { this.uzay.hesapla(this.b.gok.tarih); this.uzay.basla(this.b.bas, this.b.basYon, id); this.b.anlat(this.gordu || !this.b.xr ? '' : 'uzay'); this.gordu = true; }); }
-  salona() { this.gec('salon'); }
+  salona() { this.cikiyor = true; this.gec('salon', () => { this.cikiyor = false; }); }
   /** Listedeki bir yere git: dünyadaysan kararıp var, başka kipteysen önce Dünya'ya geç. */
   yereGit(y, bitti) {
     const { la, lo, h = 2500, ad, id } = y, b = this.b, varinca = () => { this.havaBak(la, lo); bitti?.(); };
@@ -73,11 +94,11 @@ export class Gezi {
     this.gec('dunya', () => { this.geceDoku(); if (!this.dunya.kure) this.kureKur(); this.dunya.varis(la, lo, h); this.dunya.koy(la, lo, h, { bas: b.bas, yon: b.basYon, ileride: true }); this.havaSil(); this.yerAd = { ad, la, lo, h, yer: y }; this.dunyaGordu = true; if (id) b.anlat(id); }, { yazi: ad, bekle: () => this.dunya.hazir, enAz: 0.6, enCok: 6, bitti: () => { this.dunya.hedefN = null; varinca(); b.yenile(); } });
   }
   /** 360 derece fotoğraf: baş hep ortada, yalnız dönülür. */
-  fotoyaGit(f) {
+  fotoyaGit(f, bitti) {
     const b = this.b; this.kur(); this.dunya.kur(b.renderer); this.foto ??= this.fotoKur();
     if (this.yer !== 'foto') this.fotoDon = this.yer === 'dunya' ? { y: 'dunya', la: this.dunya.la, lo: this.dunya.lo, h: this.dunya.h, ad: this.yerAd } : { y: 'uzay', id: this.secili?.gid ?? 'Earth' };
     if (f.sokak && this.yer === 'dunya') this.fotoDon = { y: 'sokak', h: Math.min(this.dunya.h, 400) };
-    this.gec('foto', () => { if (f.sokak) f.on = 0.5 + (f.bak - f.az - duzeltme(f.dizi)) / 360; this.foto.ac(f, b.basYon); if (f.sokak) this.sokakta(f); else b.anlat(f.id); }, { yazi: f.ad, bekle: () => this.foto.hazir || this.foto.hata, enAz: 0.5, enCok: 20, bitti: () => { if (this.foto.hata) { this.haberSon = 'Fotoğraf yüklenemedi, internet bağlantını denetle.'; this.fotodanDon(); } } });
+    this.gec('foto', () => { if (f.sokak) f.on = 0.5 + (f.bak - f.az - duzeltme(f.dizi)) / 360; this.foto.ac(f, b.basYon); if (f.sokak) this.sokakta(f); else b.anlat(f.id); }, { yazi: f.ad, bekle: () => this.foto.hazir || this.foto.hata, enAz: 0.5, enCok: 20, bitti: () => { if (this.foto.hata) { this.turBitir(); this.haberSon = 'Fotoğraf yüklenemedi, internet bağlantını denetle.'; this.fotodanDon(); } else bitti?.(); } });
   }
   fotoKur() { const b = this.b, f = new Foto((d) => this.dunya.doku(d), this.dunya.bicim, () => b.basYon, b.renderer); b.sahne3.add(f.kok); return f; }
   // ---- sokak görünümü: Panoramax fotoğrafları, yerdeki oklarla bir sonrakine
@@ -97,8 +118,8 @@ export class Gezi {
   /** pusulanın kuzeyi odada hangi açıda (sokaktayken) */
   sokakKuz() { const f = this.foto.acik; return (-0.25 - (f.az + duzeltme(f.dizi)) / 360) * Math.PI * 2 - this.foto.kok.rotation.y; }
   sokakAz(yon = this.b.basYon) { return ((Math.atan2(yon.x, -yon.z) - this.sokakKuz()) * 180) / Math.PI; }
-  /** dünyada bakılan yönün pusula açısı */
-  bakisAz() { const D = this.dunya, v = D.yon(_v.copy(this.b.basYon).setY(0)), a = D.la * 0.0174533, o = D.lo * 0.0174533; return (Math.atan2(-Math.sin(o) * v[0] + Math.cos(o) * v[1], -Math.sin(a) * Math.cos(o) * v[0] - Math.sin(a) * Math.sin(o) * v[1] + Math.cos(a) * v[2]) * 180) / Math.PI; }
+  /** dünyada bakılan yönün pusula açısı (dünyanın eksenleri: y kutup, z eksi doğu; dunya.js nokta) */
+  bakisAz() { const D = this.dunya, [x, z, y] = D.yon(_v.copy(this.b.basYon).setY(0)), a = D.la * 0.0174533, o = D.lo * 0.0174533; return (Math.atan2(-Math.sin(o) * x - Math.cos(o) * y, -Math.sin(a) * Math.cos(o) * x + Math.sin(a) * Math.sin(o) * y + Math.cos(a) * z) * 180) / Math.PI; }
   /** Oktan yürü: yeni fotoğraf hazır olunca eskisinin üstünde yumuşakça belirir, kararma olmaz. */
   sokakYuru(k) {
     if (!k || this.gecis || this.konfor.karanlik || !this.foto?.acik?.sokak) return; const b = this.b, f = k.q, eski = this.foto, yeni = (this.foto2 ??= this.fotoKur()); f.adYer = this.sokakF.adYer; f.ad = f.adYer && kusUcusu(f, f.adYer) < 200 ? f.adYer.ad : '';
@@ -117,6 +138,13 @@ export class Gezi {
     // zaten hizalıysa (ikinci basış) ters çevir
     duzelt(f.dizi, duzeltme(f.dizi) + (Math.abs(fr) < 12 ? 180 : fr)); this.haber = 'Oklar yola hizalandı. Ters geldiyse bir daha bas.';
   }
+  /** 360 derece fotoğrafların işaretleri haritada: dünyadaysan bulunduğun yerin üstünden, değilsen Avrupa'dan başlar */
+  fotoHarita() {
+    if (this.rota?.seciyor) this.rota.sil(); this.fotoHar = true; const f = this.yer === 'foto' ? this.foto.acik : null, d = this.dunya, [la, lo] = f?.la !== undefined ? [f.la, f.lo] : this.yer === 'dunya' ? [d.la, d.lo] : [44, 18]; this.menu = 'ana'; const yazi = this.haber = this.b.xr ? 'Yeşil işaretlere ışını tutup tetiğe bas: fotoğrafın içine girersin. Yaklaştıkça yenileri açılır. ' : 'Yeşil işaretlere dokun: fotoğrafın içine girersin. Yaklaştıkça yenileri açılır. ';
+    if (this.yer === 'dunya') { if (d.h < 6e5) this.var_(la, lo, 3e6, '360° fotoğraf haritası', { adsiz: true }); } else { this.haberSon = yazi; this.dunyayaIn(la, lo, 3e6); }
+  }
+  /** fotoğraf işaretine basıldı */
+  fotoPinBas(g) { if (g.f.length === 1) { this.bas_('ft:' + g.f[0].k); return; } this.fyer = g; this.menu = 'fyer'; this.b.yenile(); }
   fotodanDon() {
     const d = this.fotoDon ?? { y: 'uzay', id: 'Earth' };
     if (d.y === 'uzay') { this.uzayaCik(d.id); return; }
@@ -150,13 +178,16 @@ export class Gezi {
     const uyari = this.konfor.disarida ? 'Başladığın yerden uzaklaştın, odan görünüyor. Halkanın içine dön. ' : this.haber ? this.haber + ' ' : '';
     const bul = this.bulDurum(uyari, ortakD); if (bul) return bul;
     const T = this.tur, secT = 'Bir yer seç: ekran bir an kararır, oranın üstünde açılır. Kaydırarak gitmek istersen çubuklarla uçabilirsin.';
-    if (this.menu === 'yerler') return { baslik: 'Nereye gidelim?', alt: `${YER.length} yer, 81 il, ${FOTO.length} fotoğraf, ${TURLAR.length} tur`, metin: uyari + secT, dugmeler: [{ id: 'ara', ad: 'Yer ara', secili: true }, { id: 'kayitli', ad: 'Kayıtlı yerler' }, ...Object.entries(KAT).map(([k, ad]) => ({ id: 'kat:' + k, ad })), { id: 'iller', ad: '81 il' }, { id: 'fotolar', ad: '360° fotoğraflar' }, { id: 'turlar', ad: 'Turlar' }, GERI] };
+    if (this.menu === 'yerler') return { baslik: 'Nereye gidelim?', alt: `${YER.length} yer, 81 il, ${FOTO.length} fotoğraf, ${TURLAR.length + FTUR.length} tur`, metin: uyari + secT, dugmeler: [{ id: 'ara', ad: 'Yer ara', secili: true }, { id: 'kayitli', ad: 'Kayıtlı yerler' }, ...Object.entries(KAT).map(([k, ad]) => ({ id: 'kat:' + k, ad })), { id: 'iller', ad: '81 il' }, { id: 'fotolar', ad: '360° fotoğraflar' }, { id: 'turlar', ad: 'Turlar' }, GERI] };
     if (this.menu === 'kat' || this.menu === 'iller') {
       const il = this.menu === 'iller', p = this.sayfali(il ? IL.map((q, i) => ({ id: 'il:' + i, ad: q[0] })) : YER.filter((q) => q.kat === this.kat).map((q) => ({ id: 'yer:' + q.k, ad: q.ad })));
       return { baslik: il ? 'Hangi il?' : KAT[this.kat], alt: p.alt, metin: uyari + secT, dugmeler: [...p.l, ...p.d, { id: 'yerler', ad: 'Geri' }] };
     }
-    if (this.menu === 'fotolar') { const p = this.sayfali(FOTO.map((q) => ({ id: 'ft:' + q.k, ad: q.ad, secili: this.foto?.acik === q }))); return { baslik: '360° fotoğraflar', alt: p.alt, metin: uyari + 'Gerçek yerlerde çekilmiş fotoğraflar: içine gir, başını çevirip her yana bak. Ay\'da, Mars\'ta ve dünyanın ünlü yerlerinde.', dugmeler: [...p.l, ...p.d, GERI] }; }
-    if (this.menu === 'turlar') return { baslik: 'Turlar', alt: '', metin: uyari + 'Bir tur seç, arkana yaslan: seni sırayla dolaştırır ve her yeri anlatır. İstediğin an durdurup kendin gezebilirsin.', dugmeler: [...TURLAR.map((q) => ({ id: 'tur:' + q.k, ad: q.ad })), GERI] };
+    const fotoD = (l) => l.map((q) => ({ id: 'ft:' + q.k, ad: q.ad, secili: this.foto?.acik === q }));
+    if (this.menu === 'fotolar') return { baslik: '360° fotoğraflar', alt: `${FOTO.length} fotoğraf`, metin: uyari + 'Gerçek yerlerde çekilmiş fotoğraflar: içine gir, başını çevirip her yana bak. Bir bölüm seç ya da haritadaki işaretlerden birine bas.', dugmeler: [...Object.entries(FKAT).map(([k, ad]) => ({ id: 'fk:' + k, ad, secili: this.foto?.acik?.kat === k })), { id: 'fotohar', ad: 'Haritada göster', secili: true }, { id: 'fotorast', ad: 'Şaşırt beni', secili: true }, GERI] };
+    if (this.menu === 'fk') { const l = FOTO.filter((q) => q.kat === this.fkat), p = this.sayfali(fotoD(l)); return { baslik: FKAT[this.fkat], alt: [`${l.length} fotoğraf`, p.alt].filter(Boolean).join(' · '), metin: uyari + 'Birini seç ya da "Hepsini gezdir"e bas: fotoğraflar sırayla açılır, her biri anlatılır.', dugmeler: [...p.l, ...p.d, { id: 'tur:f' + this.fkat, ad: 'Hepsini gezdir', secili: true }, { id: 'fotolar', ad: 'Geri' }] }; }
+    if (this.menu === 'fyer') return { baslik: 'Burada çekilenler', alt: `${this.fyer.f.length} fotoğraf`, metin: uyari + 'Bu yerde birden çok fotoğraf var. Hangisine girelim?', dugmeler: [...fotoD(this.fyer.f), GERI] };
+    if (this.menu === 'turlar') return { baslik: 'Turlar', alt: '', metin: uyari + 'Bir tur seç, arkana yaslan: seni sırayla dolaştırır ve her yeri anlatır. İstediğin an durdurup kendin gezebilirsin.', dugmeler: [...TURLAR.map((q) => ({ id: 'tur:' + q.k, ad: q.ad })), { id: 'fotolar', ad: '360° fotoğraf turları' }, GERI] };
     if (this.menu === 'yakin') { const l = this.yakin; return { baslik: 'Yakındaki yerler', alt: l?.length ? 'Vikipedi\'de maddesi olan yerler, en önemlileri önce' : '', metin: uyari + (!l ? 'Aranıyor…' : l === 'yok' ? 'Liste gelmedi. İnternet bağlantını denetle ya da biraz sonra yeniden dene.' : l.length ? 'Seçtiğin yere gidersin; "Burası neresi?" ile hikâyesini okursun.' : 'Yakında maddesi olan bir yer bulunamadı. Bir kente ya da ünlü bir yere yaklaşıp yeniden dene.'), dugmeler: [...(Array.isArray(l) ? l.map((q, i) => ({ id: 'yk:' + i, ad: q.ad.replace(/, .*/, '') })) : []), { id: 'bilgi', ad: 'Burası neresi?' }, GERI] }; }
     if (this.menu === 'bilgi') {
       const q = this.bil, s = q?.sayfalar?.[q.s] ?? ''; return { baslik: q?.ad ?? 'Burası neresi?', alt: [q?.sayfalar?.length > 1 ? `Sayfa ${q.s + 1} / ${q.sayfalar.length}` : '', this.havaYaz()].filter(Boolean).join(' · '), metin: uyari + (q?.hal ?? s), foto: q?.foto?.url,
@@ -167,8 +198,8 @@ export class Gezi {
       return { baslik: f.ad ? `Sokakta: ${f.ad}` : 'Sokak görünümü', alt: [t, k?.length ? `${k.length} yöne yürünebilir` : ''].filter(Boolean).join(' · '), metin: uyari + (f.uzak ? `Seçtiğin yere en yakın fotoğraf bu: ${kmYaz(f.uzak)} uzakta. ` : '') + (!this.foto.hazir ? 'Fotoğraf iniyor…' : k === null ? 'Çevredeki fotoğraflar aranıyor…' : f.komHata ? 'Çevredeki fotoğraflar gelmedi, bu yüzden oklar yok. Biraz sonra "Yeniden dene"ye bas.' : !k?.length ? 'Yakında başka fotoğraf yok; başını çevirip çevrene bakabilirsin.' : (b.xr ? 'Yerdeki oklardan birine ışını tutup tetiğe bas ya da sol çubuğu ileri it: baktığın yöne yürürsün.' : 'Yerdeki oklardan birine dokun ya da klavyede yukarı oka bas: o yöne yürürsün.') + ' Fotoğraf birkaç saniyede keskinleşir.'), kaynak: [`Fotoğraf: ${f.hak}`, this.foto.katman.yazi].filter(Boolean).join(' · '),
         dugmeler: [...(k?.length ? [{ id: 'skileri', ad: 'İleri yürü', secili: true }] : f.komHata ? [{ id: 'sktekrar', ad: 'Yeniden dene', secili: true }] : []), { id: 'fotodon', ad: 'Haritaya dön' }, { id: 'sokaklar', ad: 'Başka sokaklar' }, ...(k?.length ? [{ id: 'skhizala', ad: 'Okları hizala' }] : []), { id: 'skgoogle', ad: 'Google\'da bak' }, ...keskinD, ...ortakD] };
     }
-    if (y === 'foto') { const f = this.foto.acik; return { baslik: f?.ad ?? '360° fotoğraf', alt: f ? `Fotoğraf: ${f.hak}` : '', metin: uyari + (this.foto.hazir ? '' : 'Fotoğraf iniyor… ') + (f?.metin ?? ''), kaynak: this.foto.katman.yazi, dugmeler: [{ id: 'fotodon', ad: 'Fotoğraftan çık' }, { id: 'fotosonra', ad: 'Sıradaki fotoğraf' }, { id: 'fotolar', ad: 'Bütün fotoğraflar' }, ...(f?.la !== undefined ? [{ id: 'fotoyer', ad: 'Yukarıdan bak' }] : []), ...keskinD, ...ortakD] }; }
     const turD = T ? [{ id: 'turonce', ad: '‹ Önceki' }, { id: 'tursonra', ad: 'Sonraki ›' }, { id: 'turdur', ad: T.bekle ? 'Tura devam' : 'Turda bekle', secili: true }, { id: 'turbitir', ad: 'Turu bitir' }] : [], turA = T ? `${T.q.ad} ${T.i + 1} / ${T.q.d.length}` : '';
+    if (y === 'foto') { const f = this.foto.acik; return { baslik: f?.ad ?? '360° fotoğraf', alt: [turA, f && `Fotoğraf: ${f.hak}`].filter(Boolean).join(' · '), metin: uyari + (this.foto.hazir ? '' : 'Fotoğraf iniyor… ') + (f?.metin ?? ''), kaynak: this.foto.katman.yazi, dugmeler: [...turD, { id: 'fotodon', ad: 'Fotoğraftan çık' }, ...(T ? [] : [{ id: 'fotosonra', ad: 'Sıradaki fotoğraf', secili: true }, { id: 'fotorast', ad: 'Şaşırt beni' }, { id: 'fotolar', ad: 'Bütün fotoğraflar' }]), ...(f?.la !== undefined ? [{ id: 'fotoyer', ad: 'Yukarıdan bak' }] : []), ...keskinD, ...ortakD] }; }
     if (this.menu === 'derin') {
       const n = 12, s = Math.ceil(DERIN.length / n); this.sayfa = (this.sayfa + s) % s; const a = this.derin.acik;
       return { baslik: a ? a.ad : 'Hubble ve Webb', alt: a ? `Görüntü: ${a.kim} · Credit: ${a.hak} · CC BY 4.0` : `${DERIN.length} görüntü · sayfa ${this.sayfa + 1} / ${s}`, metin: uyari + (a ? a.metin : 'Bir görüntü seç, önünde açılsın. Hepsi gökyüzünde gerçek yerlerinde de duruyor: mavi halkalı küçük resimler.'), dugmeler: [...BOL(DERIN.slice(this.sayfa * n), n).map((q) => ({ id: 'dr:' + q.k, ad: q.ad, secili: a === q })), { id: 'sayfa+', ad: 'Diğerleri' }, ...(a ? [{ id: 'tablobuyut', ad: this.derin.enBuyuk ? 'Küçült' : 'Büyüt', secili: true }, { id: 'tablokapat', ad: 'Görüntüyü kapat' }] : []), { id: 'ana', ad: 'Geri' }] };
@@ -179,7 +210,7 @@ export class Gezi {
     if (y === 'uzay') {
       const s = this.secili, y2 = s && s.tur !== 'gezegen' ? b.yazi(s) : null, u = this.uzay.yakin?.o; let baslik = 'Uzaydasın', alt = turA || (u ? `En yakın: ${u.ad}` : ''), metin = b.xr ? METIN.uzay : METIN.uzayE;
       if (s) { baslik = s.ad; metin = y2 ?? hikaye(s.id) ?? ''; const c = b.gok.cisim.get(s.gid); if (c && s.gid !== 'Earth' && !T) alt = `Dünya'dan şu an ${b.uzaklik(c.uzaklik)} · ışığı ${sure(c.uzaklik / 299792.458)} yolda`; else if (s.tur === 'yildiz' || s.tur === 'takim') alt = s.tur === 'yildiz' ? 'Yıldız' : 'Takımyıldız'; }
-      return { baslik, alt, metin: uyari + metin, kaynak: (s ? s.gid : u?.id) === 'Earth' && this.uzay.cisim.get('Earth').bgHedef ? `Bulutlarıyla ${this.dunkuGun} günü: NASA GIBS / ESDIS, NOAA-20 uydusu VIIRS. Uydunun çekemediği kutup gecesinde eski harita görünür.` : GORUNTU[s?.gid] ?? '', dugmeler: T ? [...turD, ...(SAYI[s?.gid] ? [{ id: 'sayi', ad: 'Sayılarla' }] : []), ...ortakD] : [...CISIM.filter((c) => c.id !== 'Pluto').map((c) => ({ id: 'git:' + c.id, ad: c.ad, secili: s?.gid === c.id })), { id: 'uydu', ad: 'Uydular, araçlar' }, { id: 'in', ad: 'Dünya\'ya in' }, { id: 'derin', ad: 'Bulutsular' }, { id: 'fotolar', ad: '360° fotoğraflar' }, { id: 'turlar', ad: 'Turlar' }, ...(SAYI[s?.gid] ? [{ id: 'sayi', ad: 'Sayılarla' }] : []), ...((s ? s.gid : u?.id) === 'Earth' ? [{ id: 'dunku', ad: this.uzay.cisim.get('Earth').bgYol ? 'Görüntü iniyor…' : 'Dünkü görüntü', secili: !!this.uzay.cisim.get('Earth').bgHedef }] : []), { id: 'cizgi', ad: 'Çizgiler', secili: this.cizgi }, ...ortakD] };
+      return { baslik, alt, metin: uyari + metin, kaynak: (s ? s.gid : u?.id) === 'Earth' && this.uzay.cisim.get('Earth').bgHedef ? `Bulutlarıyla ${this.dunkuGun} günü: NASA GIBS / ESDIS, NOAA-20 uydusu VIIRS. Uydunun çekemediği kutup gecesinde eski harita görünür.` : GORUNTU[s?.gid] ?? '', dugmeler: T ? [...turD, ...(SAYI[s?.gid] ? [{ id: 'sayi', ad: 'Sayılarla' }] : []), ...ortakD] : [...CISIM.filter((c) => c.id !== 'Pluto').map((c) => ({ id: 'git:' + c.id, ad: c.ad, secili: s?.gid === c.id })), { id: 'uydu', ad: 'Uydular, araçlar' }, { id: 'in', ad: 'Dünya\'ya in' }, { id: 'derin', ad: 'Bulutsular' }, { id: 'fotolar', ad: '360° fotoğraflar' }, { id: 'turlar', ad: 'Turlar' }, ...(s?.gid === 'Moon' || s?.gid === 'Mars' ? [{ id: 'ayakbas', ad: s.gid === 'Moon' ? 'Ay\'a ayak bas' : 'Mars\'a ayak bas', secili: true }] : []), ...(SAYI[s?.gid] ? [{ id: 'sayi', ad: 'Sayılarla' }] : []), ...((s ? s.gid : u?.id) === 'Earth' ? [{ id: 'dunku', ad: this.uzay.cisim.get('Earth').bgYol ? 'Görüntü iniyor…' : 'Dünkü görüntü', secili: !!this.uzay.cisim.get('Earth').bgHedef }] : []), { id: 'cizgi', ad: 'Çizgiler', secili: this.cizgi }, ...ortakD] };
     }
     if (y === 'istasyon') {
       const k = this.ist.id, [la, lo] = enBoy(this.dunya.C), s = this.secili;
@@ -187,8 +218,8 @@ export class Gezi {
     }
     if (this.menu === 'rota') return this.rotaDurum(uyari, ortakD);
     const d = this.dunya, ag = d.hataSay > 6 ? 'Harita gelmiyor, internet bağlantını denetle. ' : '';
-    const bur = this.burasi(), yz = bur && this.yerAd.yer?.metin, hv = d.h < 80000 ? this.havaYaz() : '';
-    return { baslik: bur || (d.yakinAd && d.h < 60000 ? d.yakinAd : 'Dünya'), alt: [turA, hv || koord(d.la ?? 0, d.lo ?? 0), `yerden ${metre(d.h)}`].filter(Boolean).join(' · '), metin: uyari + ag + (yz || (b.xr ? METIN.dunya : METIN.dunyaE)), kaynak: hv ? KAYNAK + ' · Hava: Open-Meteo.com' : KAYNAK, dugmeler: T ? [...turD, { id: 'bilgi', ad: 'Burası neresi?' }, ...ortakD] : [{ id: 'yerler', ad: 'Yerler ve turlar', secili: true }, { id: 'rota', ad: this.rota.hal === 'b' ? 'Rota: varışı seç' : this.rota.seciyor ? 'Rota: seçiliyor' : this.rota.hal === 'var' ? 'Rotan' : 'Yol tarifi, ölçme', secili: true }, { id: 'ara', ad: 'Yer ara' }, { id: 'bilgi', ad: 'Burası neresi?' }, { id: 'cevre', ad: 'Çevrede bul' }, { id: 'sokaklar', ad: 'Sokak görünümü' }, ...(Object.keys(this.bulPin.pin).length ? [{ id: 'pinsil', ad: 'İşaretleri kaldır' }] : []), { id: 'fotolar', ad: '360° fotoğraflar' }, { id: 'evim', ad: 'Bulunduğum yer' }, { id: 'yerein', ad: d.h > 30 ? 'Yere in' : 'Havalan' }, { id: 'kusbakisi', ad: 'Yukarı çık' }, { id: 'adlar', ad: 'Yer adları', secili: d.adAcik }, { id: 'gercek', ad: 'Gerçek ışık', secili: d.gercek }, { id: 'iss', ad: 'İstasyon' }, { id: 'uzayadon', ad: 'Uzaya dön' }, ...ortakD] };
+    const bur = this.burasi(), yz = bur && this.yerAd.yer?.metin, hv = d.h < 80000 ? this.havaYaz() : '', yf = d.h < 30000 && d.la !== undefined ? this.fotoPin.yakin(d.la, d.lo, Math.max(3000, d.h * 1.2)) : null; this.fyerYakin = yf;   // yakında bir 360° fotoğraf varsa düğmesi çıkar
+    return { baslik: bur || (d.yakinAd && d.h < 60000 ? d.yakinAd : 'Dünya'), alt: [turA, hv || koord(d.la ?? 0, d.lo ?? 0), `yerden ${metre(d.h)}`].filter(Boolean).join(' · '), metin: uyari + ag + (yz || (b.xr ? METIN.dunya : METIN.dunyaE)), kaynak: KAYNAK + (d.h < 20000 && ulkeAt(d.la ?? 0, d.lo ?? 0) ? ' · ' + ulkeAt(d.la, d.lo).hak : '') + (hv ? ' · Hava: Open-Meteo.com' : ''), dugmeler: T ? [...turD, { id: 'bilgi', ad: 'Burası neresi?' }, ...ortakD] : [{ id: 'yerler', ad: 'Yerler ve turlar', secili: true }, { id: 'rota', ad: this.rota.hal === 'b' ? 'Rota: varışı seç' : this.rota.seciyor ? 'Rota: seçiliyor' : this.rota.hal === 'var' ? 'Rotan' : 'Yol tarifi, ölçme', secili: true }, { id: 'ara', ad: 'Yer ara' }, { id: 'bilgi', ad: 'Burası neresi?' }, { id: 'cevre', ad: 'Çevrede bul' }, { id: 'sokaklar', ad: 'Sokak görünümü' }, ...(Object.keys(this.bulPin.pin).length ? [{ id: 'pinsil', ad: 'İşaretleri kaldır' }] : []), ...(yf ? [{ id: yf.f.length > 1 ? 'fyer' : 'ft:' + yf.f[0].k, ad: `360°: ${yf.f[0].ad}`, secili: true }] : []), { id: 'fotolar', ad: '360° fotoğraflar' }, ...(this.fotoHar ? [{ id: 'fotoharsil', ad: 'İşaretleri gizle' }] : []), { id: 'evim', ad: 'Bulunduğum yer' }, { id: 'yerein', ad: d.h > 30 ? 'Yere in' : 'Havalan' }, { id: 'kusbakisi', ad: 'Yukarı çık' }, { id: 'adlar', ad: 'Yer adları', secili: d.adAcik }, { id: 'gercek', ad: 'Gerçek ışık', secili: d.gercek }, { id: 'iss', ad: 'İstasyon' }, { id: 'uzayadon', ad: 'Uzaya dön' }, ...ortakD] };
   }
   /** Rota paneli: başlangıç, varış, sonuç */
   rotaDurum(uyari, ortakD) {
@@ -197,12 +228,20 @@ export class Gezi {
     if (r.hal === 'a' && r.hedef) sec.unshift(sec.splice(1, 1)[0]);
     if (r.hal === 'a') return { baslik: 'Rota: nereden?', alt: r.hedef ? `Varış: ${r.hedef.ad}` : '1 / 2 · başlangıç', metin: uyari + `Yolun başlayacağı binayı ya da sokağı göster: ${goster}.${uz}`, dugmeler: [...sec, { id: 'yerler', ad: 'Yerler ve turlar' }, { id: 'olc', ad: 'Mesafe ölç' }, { id: 'rtsil', ad: 'Vazgeç' }, geri, ...ortakD] };
     if (r.hal === 'b') return { baslik: 'Rota: nereye?', alt: '2 / 2 · varış', metin: uyari + `Başlangıç: ${yaz(r.a)}. Şimdi gitmek istediğin yeri göster: ${goster}.${uz}`, dugmeler: [...sec, { id: 'yerler', ad: 'Yerler ve turlar' }, { id: 'rtsil', ad: 'Vazgeç' }, geri, ...ortakD] };
-    const kipler = Object.entries(KIP).map(([k, q]) => { const w = r.sonuc[k]; return { id: 'rtkip:' + k, ad: w ? `${q.ad} ${sureKisa(w.l[w.i].s)}` : r.yok[k] ? `${q.ad}: yol yok` : q.ad, secili: r.kip === k }; }), son = [{ id: 'olc', ad: 'Mesafe ölç' }, { id: 'rtters', ad: 'Ters yön' }, { id: 'rtyeni', ad: 'Yeni rota' }, { id: 'rtsil', ad: 'Rotayı sil' }, geri, ...ortakD], q = r.bulunan;
+    const kipler = Object.entries(KIP).map(([k, q]) => { const w = r.sonuc[k]; return { id: 'rtkip:' + k, ad: w ? `${q.kisa ?? q.ad} ${sureKisa(w.l[w.i].s)}` : r.yok[k] ? `${q.ad}: yol yok` : q.ad, secili: r.kip === k }; }), son = [{ id: 'olc', ad: 'Mesafe ölç' }, { id: 'rtters', ad: 'Ters yön' }, { id: 'rtyeni', ad: 'Yeni rota' }, { id: 'rtsil', ad: 'Rotayı sil' }, geri, ...ortakD], q = r.bulunan;
+    if (r.kip === 'toplu') return this.topluDurum(uyari, kipler, geri, `${yaz(r.a)} → ${yaz(r.b)}`);
     if (!q) return { baslik: r.hal === 'araniyor' ? 'Yol aranıyor…' : r.hal === 'yok' ? 'Yol bulunamadı' : 'Yol hesaplanamadı', alt: r.a && r.b ? `${yaz(r.a)} → ${yaz(r.b)}` : '', metin: uyari + (r.hal === 'araniyor' ? 'Yol ağı taranıyor.' : r.hal === 'yok' ? `Bu iki yer arasında ${KIP[r.kip].ile.toLowerCase()} gidilecek bir yol yok: arada deniz olabilir ya da seçtiğin nokta yollardan çok uzak.` : 'Yol servisi yanıt vermedi. İnternet bağlantını denetle ya da biraz sonra yeniden dene.'), kaynak: ROTA_KAYNAK, dugmeler: [...kipler, ...(r.hal === 'hata' ? [{ id: 'rtkip:' + r.kip, ad: 'Yeniden dene', secili: true }] : []), ...son] };
     const hv = this.hvYer && kusUcusu(this.hvYer, r.b) < 30000 ? this.hv : null, sa = { hour: '2-digit', minute: '2-digit' };   // varılacak yerin kendi saati biliniyorsa o
     const var_ = hv ? new Date(Date.now() + (hv.fark + q.s) * 1000).toLocaleTimeString('tr-TR', { ...sa, timeZone: 'UTC' }) : (Math.abs(r.b.lo / 15 + new Date().getTimezoneOffset() / 60) > 2.5 ? 'senin saatinle ' : '') + new Date(Date.now() + q.s * 1000).toLocaleTimeString('tr-TR', sa), g = r.gez, uzak = Math.max(q.uzakA, q.uzakB), sc = r.sonuc[r.kip], obur = sc.l.length > 1 ? sc.l[(sc.i + 1) % sc.l.length] : null, ad = g && !g.bitti ? q.tarif[r.adimAt(g.m) + 1] : null;
     const m = [ad ? `Sırada: ${ad.ne[1]}${ad.q ? ', ' + ad.q : ''}.` : '', `${yaz(r.a)} → ${yaz(r.b)}.`, q.yollar.length ? `Başlıca yollar: ${q.yollar.join(', ')}.` : '', `Kuş uçuşu ${kmYaz(kusUcusu(r.a, r.b))}.`, q.s < 64800 ? `Şimdi çıksan ${var_} dolaylarında varırsın.` : '', [q.parali && 'paralı yol', q.feribot && 'feribot'].filter(Boolean).join(' ve ').replace(/^./, (h) => 'Yolda ' + h).replace(/$/, (q.parali || q.feribot) ? ' var.' : ''), r.kip === 'araba' ? 'Süre trafiksiz hesaplanır; o anki trafik için "Google\'da aç".' : q.cikis > 4 || q.inis > 4 ? `Yol boyunca ${q.cikis} metre çıkış, ${q.inis} metre iniş var.` : '', uzak > 250 ? `Yol, seçtiğin noktadan ${kmYaz(uzak)} uzakta ${q.uzakA > q.uzakB ? 'başlıyor' : 'bitiyor'}.` : ''].filter(Boolean).join(' ');
-    return { baslik: `${sureYaz(q.s)} · ${kmYaz(q.m)}`, alt: `${KIP[r.kip].ile}${g ? ` · ${kmYaz(g.m)} gidildi${r.sokakAt(g.m) ? ' · ' + r.sokakAt(g.m) : ''}` : ''}`, metin: uyari + m, kaynak: ROTA_KAYNAK, dugmeler: [{ id: 'rtizle', ad: !g ? 'Yolu izle' : g.bitti ? 'Baştan izle' : g.bekle ? 'Devam et' : 'Durdur', secili: true }, { id: 'tarif', ad: 'Adım adım tarif', secili: true }, ...kipler, ...(obur ? [{ id: 'rtbaska', ad: `Öbür yol ${sureKisa(obur.s)}` }] : []), { id: 'rtust', ad: 'Yukarıdan gör' }, { id: 'google', ad: 'Google\'da aç' }, { id: 'toplu', ad: 'Toplu taşıma' }, ...son] };
+    return { baslik: `${sureYaz(q.s)} · ${kmYaz(q.m)}`, alt: `${KIP[r.kip].ile}${g ? ` · ${kmYaz(g.m)} gidildi${r.sokakAt(g.m) ? ' · ' + r.sokakAt(g.m) : ''}` : ''}`, metin: uyari + m, kaynak: ROTA_KAYNAK, dugmeler: [{ id: 'rtizle', ad: !g ? 'Yolu izle' : g.bitti ? 'Baştan izle' : g.bekle ? 'Devam et' : 'Durdur', secili: true }, { id: 'tarif', ad: 'Adım adım tarif', secili: true }, ...kipler, ...(obur ? [{ id: 'rtbaska', ad: `Öbür yol ${sureKisa(obur.s)}` }] : []), { id: 'rtust', ad: 'Yukarıdan gör' }, { id: 'google', ad: 'Google\'da aç' }, ...son] };
+  }
+  /** Toplu taşıma: seçenekler listede (saatleri, hatları, süresi), seçilen haritada; Google yedek durur */
+  topluDurum(uyari, kipler, geri, yol) {
+    const r = this.rota, q = r.bulunan, l = r.sonuc.toplu, g = r.gez, son = [...kipler, { id: 'rtters', ad: 'Ters yön' }, { id: 'rtyeni', ad: 'Yeni rota' }, { id: 'rtsil', ad: 'Rotayı sil' }, geri], google = { id: 'google', ad: 'Google\'da aç', secili: !q && r.hal !== 'araniyor' };
+    if (!q) return { baslik: { araniyor: 'Seferler aranıyor…', yok: 'Sefer bulunamadı' }[r.hal] ?? 'Sefer bilgisi gelmedi', alt: yol, metin: uyari + ({ araniyor: 'Otobüs, metro, tren ve vapur tarifelerine bakılıyor.', yok: 'Bu iki yer arasında tarifesi açık bir sefer yok. Şehrin tarifesi yayımlanmamış ya da eskimiş olabilir, duraklar da 30 dakikalık yürüyüşten uzak olabilir. Google Haritalar\'da bakabilirsin.' }[r.hal] ?? 'Sefer servisi yanıt vermedi. Biraz sonra yeniden dene ya da Google Haritalar\'da bak.'), kaynak: TOPLU_KAYNAK, dugmeler: [...(r.hal === 'araniyor' ? [] : [google]), ...(r.hal === 'hata' ? [{ id: 'rtkip:toplu', ad: 'Yeniden dene', secili: true }] : []), ...son] };
+    const gecti = (w) => w.kalkis < Date.now() - 90000;
+    return { baslik: `${sureYaz(q.s)} · ${saat(q.kalkis, q.tz)} – ${saat(q.varis, q.tzV)}`, alt: g ? `Toplu taşımayla · ${kmYaz(g.m)} gidildi · ${r.sokakAt(g.m)}` : yol, metin: uyari + (r.eski ? 'Yeni saatler alınamadı, eskisi duruyor. ' : '') + topluYazi(q), kaynak: TOPLU_KAYNAK, liste: l.l.map((w, i) => ({ id: 'rtsefer:' + i, ad: `${saat(w.kalkis, w.tz)} – ${saat(w.varis, w.tzV)}`, alt: w.hat.map((h) => h.ad).join(' › ') + ` · ${sureKisa(w.yuru)} yürüyüş`, sag: gecti(w) ? 'saati geçti' : sureKisa(w.s), secili: i === l.i })), dugmeler: [...(gecti(q) ? [{ id: 'rtkip:toplu', ad: 'Seferleri yenile', secili: true }] : []), { id: 'tarif', ad: 'Adım adım', secili: true }, { id: 'rtizle', ad: !g ? 'Yolu izle' : g.bitti ? 'Baştan izle' : g.bekle ? 'Devam et' : 'Durdur', secili: true }, { id: 'rtust', ad: 'Yukarıdan gör' }, google, ...son] };
   }
   /** Rota için bir nokta: ilk basışta başlangıç, ikincide varış. Üçüncü basış yeni rota başlatır. */
   rotaNokta(q, uzaktan) {
@@ -248,18 +287,20 @@ export class Gezi {
     if (no === this.bilNo) { this.yakin = l; this.b.yenile(); }
   }
   // ---- turlar: her durakta anlatım bitince (ses kapalıysa okuma süresi kadar) sıradakine geçer
-  turBasla(k) { this.tur = { q: TURLAR.find((q) => q.k === k), i: -1, bekle: false }; this.turGit(1); }
+  turBasla(k) { this.tur = { q: [...TURLAR, ...FTUR].find((q) => q.k === k), i: -1, bekle: false }; this.turGit(1); }
   turGit(yon) {
-    const T = this.tur; if (!T) return; T.i += yon; if (T.i < 0) T.i = 0; T.vardi = 0; T.bekle = false; this.menu = 'ana';
+    const T = this.tur; if (!T) return; T.i += yon; if (T.i < 0) T.i = 0; T.vardi = 0; T.bekle = T.sesle = false; this.menu = 'ana';
     if (T.i >= T.q.d.length) { this.turBitir(); this.haber = `${T.q.ad} bitti.`; this.b.yenile(); return; }
     const k = T.q.d[T.i], i = T.i, varinca = () => { if (this.tur === T && T.i === i) T.vardi = this.zaman; };
     if (T.q.uzay) { if (this.yer !== 'uzay') { this.kur(); this.tamamla(); this.gec('uzay', () => { this.uzay.hesapla(this.b.gok.tarih); this.uzay.basla(this.b.bas, this.b.basYon, k); this.gordu = true; this.secG(k); varinca(); }); } else { this.uzayaGit(k); T.yolda = true; } }
+    else if (T.q.foto) this.fotoyaGit(FOTO.find((q) => q.k === k), varinca);
     else this.yereGit(yerBul(k), varinca);
-    T.oku = 4 + (T.q.uzay ? (hikaye((this.uzay?.cisim.get(k) ? 'gz:' : 'uy:') + k) ?? '') : yerBul(k).metin).length / 15;
+    T.oku = 4 + (T.q.foto ? FOTO.find((q) => q.k === k).metin : T.q.uzay ? (hikaye((this.uzay?.cisim.get(k) ? 'gz:' : 'uy:') + k) ?? '') : yerBul(k).metin).length / 15;
   }
   turBitir() { this.tur = null; }
   turAdim(oynadi) {
-    const T = this.tur; if (!T) return; if (oynadi && !T.bekle && T.vardi) { T.bekle = true; this.b.yenile(); }
+    const T = this.tur; if (!T) return; if (T.q.foto) T.vardi = this.yer === 'foto' && this.foto.hazir && this.foto.acik?.k === T.q.d[T.i] && !this.konfor.karanlik ? T.vardi || this.zaman : 0;   // yavaş bağlantıda fotoğraf gelene kadar bekler
+    if (oynadi && !T.bekle && T.vardi) { T.bekle = true; this.b.yenile(); }
     if (T.yolda && !this.uzay.oto) { T.yolda = false; T.vardi = this.zaman; }
     if (T.bekle || !T.vardi || this.menu !== 'ana') return; const g = this.zaman - T.vardi;
     // ses çalarken onu bekle; ses yoksa yazıyı okuyacak kadar
@@ -272,9 +313,9 @@ export class Gezi {
   bas_(id) {
     const b = this.b, d = this.dunya, [k, v] = id.split(':'); 
     // yalnız başka yere götüren düğmeler yoldaki istasyonu ve aramayı iptal eder; ses, çizgi gibi olanlar "hazırlanıyor" yazısına da dokunmaz
-    if (['yer', 'il', 'yk', 'ft', 'tur', 'yerein', 'kusbakisi', 'evim', 'ara', 'cv', 'cl', 'ky', 'cevre', 'sk', 'skbura', 'fotodon', 'rtsil', 'rtyeni', 'rtara', 'olc'].includes(k)) this.vazgec(); else if (!/hazırlanıyor|aranıyor/.test(this.haber)) this.haber = '';
+    if (['yer', 'il', 'yk', 'ft', 'tur', 'yerein', 'kusbakisi', 'evim', 'ara', 'cv', 'cl', 'ky', 'cevre', 'sk', 'skbura', 'fotodon', 'fotorast', 'fotohar', 'ayakbas', 'rtsil', 'rtyeni', 'rtara', 'olc'].includes(k)) this.vazgec(); else if (!/hazırlanıyor|aranıyor/.test(this.haber)) this.haber = '';
     if (this.yer === 'istasyon' && this.secili) { this.secili = null; b.S.takimMalz.uniforms.uSecili.value = -1; }
-    if (this.tur && ['git', 'yer', 'il', 'yk', 'ft', 'yerein', 'kusbakisi', 'evim', 'ara', 'cv', 'cl', 'ky', 'rota', 'olc', 'sk', 'skbura', 'in', 'altin', 'iss', 'hubble', 'uzayadon', 'salon'].includes(k)) this.turBitir();
+    if (this.tur && ['git', 'yer', 'il', 'yk', 'ft', 'yerein', 'kusbakisi', 'evim', 'ara', 'cv', 'cl', 'ky', 'rota', 'olc', 'sk', 'skbura', 'in', 'altin', 'iss', 'hubble', 'uzayadon', 'salon', 'fotodon', 'fotoyer', 'fotorast', 'fotohar', 'ayakbas'].includes(k)) this.turBitir();
     if (this.olc && !['olc', 'olcgeri', 'olcsil', 'olcalan', 'ses', 'tuslar'].includes(k)) this.olc.acik = false;
     if (k === 'git') this.uzayaGit(v);
     else if (k === 'yer') { this.menu = 'ana'; this.yereGit(yerBul(v)); }
@@ -291,6 +332,10 @@ export class Gezi {
     else if (id === 'skileri') this.sokakYuru(this.oklar.yonde(b.basYon) ?? this.oklar.l[0]); else if (id === 'skhizala') this.sokakHizala(); else if (id === 'sktekrar') this.sokakta(this.foto.acik);
     else if (id === 'skgoogle') { const q = this.yer === 'foto' ? this.foto.acik : this.sokakYok ?? this.bakilan(); b.googleAc(`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${q.la.toFixed(6)}%2C${q.lo.toFixed(6)}`, 'Google Sokak Görünümü\'nde aç'); }
     else if (id === 'fotosonra') this.fotoyaGit(FOTO[(FOTO.indexOf(this.foto.acik) + 1) % FOTO.length]);
+    else if (k === 'fk') { this.fkat = v; this.menu = 'fk'; this.sayfa = Math.max(0, Math.floor(FOTO.filter((q) => q.kat === v).indexOf(this.foto?.acik) / 12)); }
+    else if (id === 'fotorast') { const g = (this.gorulen ??= new Set()); if (this.foto?.acik) g.add(this.foto.acik.k); let l = FOTO.filter((q) => !g.has(q.k)); if (!l.length) { g.clear(); l = FOTO.filter((q) => q !== this.foto?.acik); } const f = l[Math.floor(Math.random() * l.length)]; g.add(f.k); this.fotoyaGit(f); }
+    else if (id === 'fyer') { this.fyer = this.fyerYakin; this.menu = 'fyer'; } else if (id === 'fotohar') this.fotoHarita(); else if (id === 'fotoharsil') this.fotoHar = false;
+    else if (id === 'ayakbas') this.fotoyaGit(FOTO.find((q) => q.don === this.secili?.gid) ?? FOTO[0]);
     else if (id === 'fotoyer') { const f = this.foto.acik; this.yereGit({ ad: f.ad, la: f.la, lo: f.lo, h: 700 }); }
     else if (k === 'tus') this.tus(v);
     else if (k === 'srg') { const q = this.ar.l[+v]; if (q) this.arSec(q); } else if (k === 'snc') { const q = this.sonuc?.l?.[+v]; if (q) this.arSec(q); }
@@ -308,7 +353,7 @@ export class Gezi {
     else if (id === 'rtizle') this.rotaIzle(); else if (id === 'rtust') this.rotaUst();
     else if (id === 'rtburasi') { const q = this.burasi() ? this.yerAd : null; this.rotaNokta(q ? { la: q.la, lo: q.lo, ad: q.ad } : { la: d.la, lo: d.lo }, true); }
     else if (id === 'rtevim') this.evim((la, lo) => this.rotaNokta({ la, lo, ad: 'Bulunduğun yer' }, true));
-    else if (id === 'rtara') this.aramaAc(true); else if (id === 'google') b.googleAc(googleBag(this.rota.a, this.rota.b, this.rota.kip)); else if (id === 'toplu') b.googleAc(googleBag(this.rota.a, this.rota.b, this.rota.kip).replace(/travelmode=.*/, 'travelmode=transit'), 'Otobüs ve metro seçeneklerini Google Haritalar\'da aç');
+    else if (id === 'rtara') this.aramaAc(true); else if (id === 'google') b.googleAc(googleBag(this.rota.a, this.rota.b, this.rota.kip), this.rota.kip === 'toplu' ? 'Otobüs ve metro seçeneklerini Google Haritalar\'da aç' : undefined); else if (k === 'rtsefer') { this.rota.sec(+v); this.adimI = 0; }
     else if (id === 'bilgi') this.bilgiAc(); else if (id === 'yakin') this.yakinAc();
     else if (id === 'bilsayfa') this.bil.s = (this.bil.s + 1) % this.bil.sayfalar.length;
     else if (id === 'sayi') { this.menu = 'sayi'; if (b.sesAcik()) b.sus(); } else if (id === 'biliyor') { this.menu = 'biliyor'; b.anlat('bm:' + this.secili.gid); }
@@ -353,7 +398,7 @@ export class Gezi {
   /** uygulamanın kendi içindekiler: internetsiz ve anında; gezegenler, bulutsular ve fotoğraflar da bulunur */
   yerelBul(m) {
     const s = Yer.sade(m); if (!s) return [...Yer.kayitlar().slice(0, 6).map((q) => ({ ...q, alt: 'Kayıtlı yer', harf: '★', renk: '#c77700' })), ...Yer.sonlar().map((q) => ({ ...q, alt: q.adres || 'Son aranan' }))].slice(0, 8);
-    this.dizin ??= [...YER.map((q) => ({ ad: q.ad, alt: KAT[q.kat], git: 'yer:' + q.k, la: q.la, lo: q.lo })), ...IL.map((q, i) => ({ ad: q[0], alt: 'İl', git: 'il:' + i, la: q[1], lo: q[2] })), ...CISIM.map((q) => ({ ad: q.ad, alt: 'Uzay', git: 'git:' + q.id })), ...UYDU.map((q) => ({ ad: q.ad, alt: 'Uzay: uydu', git: 'git:' + q.k })), ...ARACLAR.map((q) => ({ ad: q.ad, alt: 'Uzay aracı', git: 'git:' + q.k })), { ad: 'Uluslararası Uzay İstasyonu', alt: 'Yörüngede', git: 'iss' }, { ad: 'Hubble Teleskobu', alt: 'Yörüngede', git: 'hubble' }, ...DERIN.map((q) => ({ ad: q.ad, alt: 'Hubble ve Webb görüntüsü', git: 'dr:' + q.k })), ...FOTO.map((q) => ({ ad: q.ad, alt: '360° fotoğraf', git: 'ft:' + q.k })), ...TURLAR.map((q) => ({ ad: q.ad, alt: 'Tur', git: 'tur:' + q.k })), ...Yer.KATEGORI.map((q) => ({ ad: q.ad, alt: 'Çevrede bul', git: 'cv:' + q.k, harf: q.harf, renk: q.renk }))].map((q) => ({ ...q, s: Yer.sade(q.ad) }));
+    this.dizin ??= [...YER.map((q) => ({ ad: q.ad, alt: KAT[q.kat], git: 'yer:' + q.k, la: q.la, lo: q.lo })), ...IL.map((q, i) => ({ ad: q[0], alt: 'İl', git: 'il:' + i, la: q[1], lo: q[2] })), ...CISIM.map((q) => ({ ad: q.ad, alt: 'Uzay', git: 'git:' + q.id })), ...UYDU.map((q) => ({ ad: q.ad, alt: 'Uzay: uydu', git: 'git:' + q.k })), ...ARACLAR.map((q) => ({ ad: q.ad, alt: 'Uzay aracı', git: 'git:' + q.k })), { ad: 'Uluslararası Uzay İstasyonu', alt: 'Yörüngede', git: 'iss' }, { ad: 'Hubble Teleskobu', alt: 'Yörüngede', git: 'hubble' }, ...DERIN.map((q) => ({ ad: q.ad, alt: 'Hubble ve Webb görüntüsü', git: 'dr:' + q.k })), ...FOTO.map((q) => ({ ad: q.ad, alt: '360° fotoğraf', git: 'ft:' + q.k })), ...[...TURLAR, ...FTUR].map((q) => ({ ad: q.ad, alt: 'Tur', git: 'tur:' + q.k })), ...Yer.KATEGORI.map((q) => ({ ad: q.ad, alt: 'Çevrede bul', git: 'cv:' + q.k, harf: q.harf, renk: q.renk }))].map((q) => ({ ...q, s: Yer.sade(q.ad) }));
     return this.dizin.map((q) => [q.s === s ? 0 : q.s.startsWith(s) ? 1 : (' ' + q.s).includes(' ' + s) ? 2 : s.length > 2 && q.s.includes(s) ? 3 : 9, q]).filter(([p, q]) => p < 9 && (!this.ar.rota || q.la !== undefined)).sort((a, b) => a[0] - b[0] || a[1].s.length - b[1].s.length).slice(0, 5).map(([p, q]) => (p < 3 ? q : { ...q, gec: true }));
   }
   aramaYaz(m) {
@@ -413,7 +458,7 @@ export class Gezi {
     if (M === 'cevre') return { baslik: 'Çevrede ne bulalım?', alt: this.cevKart ? `${this.kartQ.ad} çevresinde` : 'Baktığın yerin çevresinde', metin: uyari + 'Bir tür seç: en yakındakiler numarayla haritada işaretlenir.', kaynak: ARA_KAYNAK, dugmeler: [{ id: 'yakin', ad: 'Ünlü yerler', secili: true }, ...Yer.KATEGORI.map((q) => ({ id: 'cv:' + q.k, ad: q.ad })), GERI] };
     if (M === 'cevrel') { const c = this.cev; return { baslik: `Çevrede: ${c.kat.ad}`, alt: c.l?.length ? 'Yakındakiler önce, uzaklıklar kuş uçuşu' : '', metin: uyari + (c.hal || (c.l ? `Listeden ya da haritadaki işaretten seç${x ? ' (ışını tut, tetiğe bas)' : ''}.` : 'Aranıyor…')), kaynak: ARA_KAYNAK, liste: (c.l ?? []).map((q, i) => ({ id: 'cl:' + i, ad: q.ad, alt: q.adres || q.tur, sag: kmYaz(q.u), harf: `${i + 1}`, renk: c.kat.renk })), dugmeler: [...(c.l?.length ? [{ id: 'cevust', ad: 'Hepsini gör', secili: true }] : []), { id: 'cevre', ad: 'Başka tür' }, { id: 'pinsil', ad: 'İşaretleri kaldır' }, { id: 'ana', ad: 'Haritaya dön' }] }; }
     if (M === 'olc') { const o = this.olc, n = o.l.length, f = o.fark(), kap = o.alan && n > 2; return { baslik: n > 1 ? (kap ? alanYaz(o.alanM2()) : olcuYaz(o.m)) : 'Mesafe ölç', alt: n > 1 ? (kap ? `Çevresi ${olcuYaz(o.m)} · ${n} köşe` : `Kuş uçuşu · ${n} nokta`) : 'Kuş uçuşu uzunluk ve alan', metin: uyari + (n ? `${x ? 'Işını tutup tetiğe basarak' : 'Haritaya dokunarak'} nokta eklemeyi sürdürebilirsin.` : `Ölçmeye başlayacağın yeri göster: ${x ? 'ışını tut ve tetiğe bas' : 'üstüne dokun'}. Her basış bir nokta ekler. Tarla ya da bahçe ölçmek için köşelerini sırayla işaretle, sonra "Alanı ölç"e bas.`) + (f !== null && !kap ? ` Son nokta, ilkinden ${Math.abs(f)} metre ${f < 0 ? 'aşağıda' : 'yukarıda'}.` : ''), dugmeler: [...(n ? [{ id: 'olcgeri', ad: 'Son noktayı sil' }, { id: 'olcsil', ad: 'Hepsini sil' }] : []), ...(n > 2 ? [{ id: 'olcalan', ad: o.alan ? 'Uzunluğu ölç' : 'Alanı ölç', secili: true }] : []), { id: 'ana', ad: 'Haritaya dön' }, ...ortakD] }; }
-    if (M === 'tarif' && this.rota.bulunan) { const r = this.rota.bulunan, i = this.adimI ?? 0, l = r.tarif, n = x ? 6 : 8, s = Math.floor(i / n) * n; return { baslik: 'Yol tarifi', alt: `${KIP[this.rota.kip].ile} ${sureYaz(r.s)}, ${kmYaz(r.m)} · adım ${i + 1} / ${l.length}`, metin: uyari, tekSutun: true, kaynak: ROTA_KAYNAK, liste: l.slice(s, s + n).map((q, j) => ({ id: 'ta:' + (s + j), ad: `${q.ne[1]}${q.q ? ': ' + q.q : ''}`, harf: q.ne[0], renk: KIP[this.rota.kip].renk, sag: q.m > 5 ? kmYaz(q.m) : '', secili: s + j === i })), dugmeler: [{ id: 'taonce', ad: '‹ Önceki adım' }, { id: 'tasonra', ad: 'Sonraki adım ›', secili: true }, { id: 'rota', ad: 'Rotaya dön' }, { id: 'ana', ad: 'Haritaya dön' }] }; }
+    if (M === 'tarif' && this.rota.bulunan) { const r = this.rota.bulunan, i = this.adimI ?? 0, l = r.tarif, n = x ? 6 : 8, s = Math.floor(i / n) * n; return { baslik: 'Yol tarifi', alt: `${KIP[this.rota.kip].ile} ${sureYaz(r.s)}, ${kmYaz(r.m)} · adım ${i + 1} / ${l.length}`, metin: uyari, tekSutun: true, kaynak: r.par ? TOPLU_KAYNAK : ROTA_KAYNAK, liste: l.slice(s, s + n).map((q, j) => ({ id: 'ta:' + (s + j), ad: `${q.ne[1]}${q.q ? ': ' + q.q : ''}`, harf: q.ne[0], alt: q.alt, renk: q.renk ?? KIP[this.rota.kip].renk, sag: q.sag ?? (q.m > 5 ? kmYaz(q.m) : ''), secili: s + j === i })), dugmeler: [{ id: 'taonce', ad: '‹ Önceki adım' }, { id: 'tasonra', ad: 'Sonraki adım ›', secili: true }, { id: 'rota', ad: 'Rotaya dön' }, { id: 'ana', ad: 'Haritaya dön' }] }; }
     return null;
   }
   sokakDurum(uyari, ortakD) {
@@ -439,6 +484,7 @@ export class Gezi {
     const b = this.b, pin = this.yer === 'dunya' && !this.olc.acik && this.bulPin.bul(e.o, e.d); if (pin) { b.titret(e, 0.5, 35); if (this.rota.seciyor) this.rotaNokta({ la: pin.oge.la, lo: pin.oge.lo, ad: pin.oge.ad }); else this.kartAc(pin.oge, false); return; }
     if (this.yer === 'dunya' && this.olc.acik) { const h = this.dunya.isabet(e.o, e.d); if (h && h.u < 4e6) { this.haber = ''; this.olc.koy(h); b.titret(e, 0.6, 45); } else this.haber = this.yerYok(); b.yenile(); return; }
     if (this.yer === 'dunya' && this.rota.seciyor) { if (this.rotaIsin(e.o, e.d)) b.titret(e, 0.6, 45); return; }
+    const fp = this.yer === 'dunya' && this.fotoPin.bul(e.o, e.d); if (fp) { b.titret(e, 0.5, 35); this.fotoPinBas(fp.oge); return; }
     if (this.derin.acik && this.tabloda(e.o, e.d)) { this.derin.kapat(); b.sus(); b.yenile(); return; }
     const h = this.hedef(e.o, e.d); if (h?.tur === 'ok') { b.titret(e, 0.4, 25); this.sokakYuru(h.k); return; } if (h) { b.titret(e, 0.4, 25); this.sec(h, e.o, e.d); } else if (e.kaynak?.hand) { e.ucuyor = this.zaman + 0.25; }
   }
@@ -447,7 +493,7 @@ export class Gezi {
     const b = this.b; if (this.yer === 'foto') { const k = this.oklar?.bul(d); if (k) this.okUst = { k, t: this.zaman }; return k ? { tur: 'ok', k, ad: `${Math.round(k.q.u)} m` } : null; } if (this.derin.acik && this.tabloda(o, d)) return null;
     if (this.yer === 'uzay') { const h = this.uzay.bul(o, d); if (h) return h; }
     if (this.yer === 'uzay' || this.yer === 'istasyon') { if (this.yer === 'istasyon' && this.yereCarp(o, d)) return null; return this.derin.bul(d, b.S.yildizG.matrixWorld) ?? b.S.bul(b.bas, d); }
-    const pin = this.bulPin.bul(o, d); if (pin) return { tur: 'pin', ad: pin.oge.ad };
+    const pin = this.bulPin.bul(o, d) ?? (this.olc.acik || this.rota.seciyor ? null : this.fotoPin.bul(o, d)); if (pin) return { tur: 'pin', ad: pin.oge.ad };
     const p = this.yereCarp(o, d); return p && { tur: 'yer', ...p, ad: metre(p.u) };
   }
   /** Işın Dünya'ya değiyor mu? (küre, zemin yüksekliğinde) */
@@ -460,7 +506,7 @@ export class Gezi {
     if (h.tur === 'derin') { this.goster(h); return; }
     if (this.tur) this.turBitir();
     if (h.uzay) { this.uzayaGit(h.gid); return; }
-    if (h.tur === 'yer') { this.vazgec(); if (this.menu === 'sonuc' && !this.sonuc?.l) this.menu = 'ana'; const D = this.dunya, y = D.h < 40 ? 2 : Math.max(40, Math.min(D.h * 0.35, h.u * 0.35)); if (h.u > 15000 && h.u > D.h * 6) this.var_(h.la, h.lo, Math.max(y, 400), D.adBul(h.la, h.lo, h.u * 0.06)); else D.git(h.la, h.lo, y, b.bas, b.basYon); return; }
+    if (h.tur === 'yer') { this.vazgec(); if (this.menu === 'fyer' || (this.menu === 'sonuc' && !this.sonuc?.l)) this.menu = 'ana'; const D = this.dunya, y = D.h < 40 ? 2 : Math.max(40, Math.min(D.h * 0.35, h.u * 0.35)); if (h.u > 15000 && h.u > D.h * 6) this.var_(h.la, h.lo, Math.max(y, 400), D.adBul(h.la, h.lo, h.u * 0.06)); else D.git(h.la, h.lo, y, b.bas, b.basYon); return; }
     this.derin.kapat(); this.menu = 'ana'; this.secili = h; b.S.takimMalz.uniforms.uSecili.value = h.tur === 'takim' ? h.k.ti : -1; b.anlat(h.id); b.yenile();
   }
   /** Kumanda çubukları ve kavrama -> {ileri, yan, dik, hizli, yon}. */
@@ -504,7 +550,7 @@ export class Gezi {
       this.turAdim(v.lengthSq() > 0.02);
       if (this.yer === 'foto') {
         // karanlık açıldıktan sonra gelen hata: boş kürede bekletme
-        if (this.foto.hata && !this.foto.hazir && !this.konfor.karanlik) { this.haberSon = 'Fotoğraf yüklenemedi, internet bağlantını denetle.'; this.fotodanDon(); }
+        if (this.foto.hata && !this.foto.hazir && !this.konfor.karanlik) { this.turBitir(); this.haberSon = 'Fotoğraf yüklenemedi, internet bağlantını denetle.'; this.fotodanDon(); }
         this.foto.kok.position.copy(b.bas); this.foto.adim(dt, false, this.konfor.oda.visible); this.gecisAdim(dt); const so = !!this.foto.acik?.sokak; this.oklar?.adim(b.bas, so ? this.sokakKuz() : 0, this.okUst && this.zaman - this.okUst.t < 0.12 ? this.okUst.k : null, so && !this.gecis);
         // çubuk ileri: bir adım; basılı tutulursa varınca bir adım daha
         if (so && s.ileri > 0.5) { if (!this.gecis && this.oklar.l.length && this.zaman > (this.yuruT ?? 0)) { this.yuruT = this.zaman + 0.9; this.sokakYuru(this.oklar.yonde(b.basYon)); } } else this.yuruT = 0;
@@ -525,18 +571,18 @@ export class Gezi {
         if (this.yer === 'dunya' && this.dunya.boy > 1.5e7 && s.dik > 0.5) { this.uzakT = (this.uzakT ?? 0) + dt; if (this.uzakT > 0.6) { this.uzakT = 0; this.uzayaCik('Earth'); } } else this.uzakT = 0;
       }
       for (const y of b.S.takimAdlari) y.visible = this.yer !== 'dunya' && this.cizgi;
-      this.derin.adim(dt); b.S.takimMalz.uniforms.uHepsi.value = this.yer === 'dunya' ? 0 : this.cizgi ? 0.16 : 0;
+      this.derin.adim(dt); if (b.xr) this.derin.katmanAdim(this.konfor.oda.visible); b.S.takimMalz.uniforms.uHepsi.value = this.yer === 'dunya' ? 0 : this.cizgi ? 0.16 : 0;
     }
     this.kartSure -= dt; const kart = b.xr && this.kart && this.kartSure > 0;
     for (const g of this.gorunum) g.adim(b.bas, kart ? this.kartlar() : null, this.gezide);
     if (this.kart && this.kartSure <= 0 && this.kartSure + dt > 0) { this.kart = false; b.yenile(); }
-    if (this.rota) { const a = this.yer === 'dunya'; this.rota.adim(dt, b.bas, a); this.olc.adim(dt, b.bas, a); this.bulPin.adim(b.bas, a); }
+    if (this.rota) { const a = this.yer === 'dunya'; this.rota.adim(dt, b.bas, a); this.olc.adim(dt, b.bas, a); this.bulPin.adim(b.bas, a); this.fotoPin.adim(b.bas, a && !!this.fotoHar, dt); }
     if (this.dunya) this.dunya.gizli = !!this.konfor.tut && this.konfor.t >= 1;
     const di = this.konfor.disarida; this.konfor.adim(dt, kafa, b.bas, b.xr, b.ar, this.gezide); if (di !== this.konfor.disarida) b.yenile();
   }
   /** görünüm yeniden ortalandı: aynı yerde kal */
   yenidenOrtala() { const b = this.b; this.konfor.ortala(b.bas); for (const q of [this.uzay, this.ist]) q?.A.copy(b.bas); this.dunya?.A.copy(b.bas); }
-  bitir() { this.gecisSil(); this.oklar?.temizle(); this.istNo++; this.araNo++; this.bilNo++; this.haber = ''; this.tur = this.yerAd = null; this.rota?.dur(); if (this.rota?.seciyor) this.rota.sil(); this.foto?.kapat(); if (this.foto) this.foto.kok.visible = false; this.b.S.kok.visible = true; if (!this.uzay) return; this.olc.acik = false; if (this.gezide) { this.dunya.ac(false); this.uzay.hafifle(); this.uzay.kok.visible = this.ist.kok.visible = this.ist.isik.visible = this.derin.kok.visible = false; this.derin.kapat(); ortak.uUzay.value = 0; this.yer = 'salon'; this.menu = 'ana'; const k = this.b.kamera; k.near = 0.03; k.far = 200; k.updateProjectionMatrix(); this.b.kipDegisti('salon'); } this.konfor.is = this.konfor.tut = null; this.konfor.t = 0; }
+  bitir() { this.gecisSil(); this.oklar?.temizle(); this.istNo++; this.araNo++; this.bilNo++; this.haber = ''; this.tur = this.yerAd = null; this.rota?.dur(); if (this.rota?.seciyor) this.rota.sil(); this.foto?.kapat(); if (this.foto) this.foto.kok.visible = false; this.b.S.kok.visible = true; this.cikiyor = this.ortu = false; if (!this.uzay) return; this.olc.acik = false; if (this.gezide) { this.dunya.ac(false); this.uzay.hafifle(); this.uzay.kok.visible = this.ist.kok.visible = this.ist.isik.visible = this.derin.kok.visible = false; this.derin.kapat(); ortak.uUzay.value = 0; this.yer = 'salon'; this.menu = 'ana'; const k = this.b.kamera; k.near = 0.03; k.far = 200; k.updateProjectionMatrix(); this.b.kipDegisti('salon'); } this.konfor.is = this.konfor.tut = null; this.konfor.t = 0; }
 }
 const koord = (la, lo) => `${Math.abs(la).toFixed(2).replace('.', ',')}° ${la < 0 ? 'güney' : 'kuzey'}, ${Math.abs(lo).toFixed(2).replace('.', ',')}° ${lo < 0 ? 'batı' : 'doğu'}`, _v = new THREE.Vector3();
 

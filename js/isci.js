@@ -3,6 +3,7 @@
 import { ShapeUtils, Vector2 } from '../lib/three.core.js';
 import { kademeler } from './sikistir.js';
 import { PMTiles } from './pmtiles.js';
+import { ulkeAt, ulkeKaro } from './ulusal.js';
 const R = 6371000, D = Math.PI / 180, G = 32;
 const UYDU = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`;
 // yakın görüntü: Esri World Imagery, kentlerde 0,3-0,5 m (12. basamaktan sonra; altı Sentinel-2). blankTile=false: olmayan karo boş resim yerine 404 verir
@@ -120,12 +121,64 @@ async function birlestir(url, z, x, y, n) {
   return g.getImageData(0, 0, B, B).data;
 }
 const yakinAcik = () => Date.now() > esriAra;
+// ---- ulusal hava fotoğrafı (ulusal.js)
+const ulkeB = new Bellek(80), ulkeD = {}, kabul = (b) => b.size > 2600;   // kapsamın dışında tek renk ya da büyütülmüş uydu görüntüsü gelir: dosyası çok küçüktür
+/** Ulusal karo. Sunucu yanıt vermiyorsa beklenmez (Esri hazır), ama kopan istek bir kez yinelenir.
+    Aynı anda en çok altı istek (tarayıcı bir adrese zaten altı bağlantı açar): süre, istek yola çıkınca başlasın; sırada bekleyeni de sayıyordu, yavaş bağlantıda boşuna koparıyordu.
+    Kaynak ancak bir istek sürerken ondan hiçbir yanıt gelmediyse kapanır; süre 20 saniyeden başlar, art arda kapandıkça uzar, ilk yanıtta sıfırlanır. */
+const ulkeDurum = (q) => (ulkeD[q.k] ??= { yolda: 0, sira: [], son: 0, ara: 0, kez: 0, hata: 0 });
+async function ulkeGetir(q, u, once) {
+  const d = ulkeDurum(q); if (d.yolda >= 6) await new Promise((r) => (once ? d.sira.unshift(r) : d.sira.push(r))); d.yolda++;   // once: yer ve ağaç karoları (4 parça) çatının 64 parçasını beklemesin
+  try {
+    for (let i = 0; ; i++) {
+      if (Date.now() < d.ara) throw new Error('kapalı'); const t = Date.now(), geldi = () => { d.son = Date.now(); d.kez = d.hata = 0; };
+      try { const b = await (await getir(u, 4000, 0)).blob(); geldi(); return b; } catch (e) {
+        if (/karo 40/.test(e.message)) { geldi(); throw e; } const sustu = /Timeout|Abort/.test(e.name); if (!sustu && !i) continue;
+        if (Date.now() >= d.ara && d.son < t && (sustu || ++d.hata > 2)) { d.ara = Date.now() + [20e3, 180e3, 600e3, 1800e3][Math.min(3, d.kez++)]; d.hata = 0; } throw e;
+      }
+    }
+  } finally { d.yolda--; d.sira.shift()?.(); }
+}
+/** Kapsamın bittiği yer: IGN tam beyaz, PNOA tam siyah bırakır */
+const bosMu = (p, i) => { const a = p[i], b = p[i + 1], c = p[i + 2]; return (a > 251 && b > 251 && c > 251) || (a < 3 && b < 3 && c < 3); };
+/** Bütünüyle boş 16x16'lık kareler görüntünün binde dördünü geçiyor mu */
+function bosluk(p, B) {
+  let n = 0; for (let y = 0; y < B; y += 16) kare: for (let x = 0; x < B; x += 16) { for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) if (!bosMu(p, ((y + j) * B + x + i) * 4)) continue kare; n++; } return n * 256 > B * B * 0.004;
+}
+const kucult = async (c) => { const b = await c, r = await createImageBitmap(b, { colorSpaceConversion: 'none' }), g = new OffscreenCanvas(64, 64).getContext('2d', { willReadFrequently: true }); g.drawImage(r, 0, 0, 64, 64); r.close(); return { p: g.getImageData(0, 0, 64, 64).data, b }; };
+/** l'deki piksellerde her rengin ortalaması ve yayılımı */
+const olc = (p, l) => [0, 1, 2].map((k) => { let t = 0, q = 0; for (const i of l) { t += p[i + k]; q += p[i + k] ** 2; } t /= l.length; return [t, Math.sqrt(Math.max(1, q / l.length - t * t))]; });
+/** Ulusal görüntüyü Esri'nin tonuna getiren çarpan ve kayma: iki kaynağın birleştiği yerde renk sıçramasın. Uymayan karoda null */
+const ton = (q, x, y) => ulkeB.al(`${q.k}/${x}/${y}`, async () => {
+  const [n, e] = await Promise.all([kucult(ulkeGetir(q, ulkeKaro(q)(14, x, y), true)), kucult(getir(YAKIN(14, x, y), 9000, 1).then((c) => c.blob()))]); if (!kabul(n.b)) return null;
+  const l = []; for (let i = 0; i < 16384; i += 4) if (!bosMu(n.p, i)) l.push(i); if (l.length < 3277) return null;   // beşte birinden çoğu boşsa ölçü güvenilmez; boş yerler iki kaynakta da sayılmaz
+  const E = olc(e.p, l); return olc(n.p, l).flatMap(([m, s], k) => { const c = Math.min(1.5, Math.max(0.55, E[k][1] / s)); return [c, E[k][0] - m * c]; });
+});
+/** n x n karo ulusal kaynaktan, tonu uyarlanmış; o yerde yoksa ya da yanıt vermezse null (Esri'ye dönülür) */
+async function ulusal(z, x, y, n) {
+  if (z < 16 || z > 19) return null; const N = 2 ** z, q = ulkeAt(enlem(y + n / 2, N) / D, boylam(x + n / 2, N) / D); if (!q || Date.now() < ulkeDurum(q).ara) return null;
+  try {
+    const k = 2 ** (z - 14), X = [x / k - 0.5, (x + n) / k - 0.5], Y = [y / k - 0.5, (y + n) / k - 0.5], T = new Map(); for (const a of X) for (const b of Y) for (const i of [0, 1]) for (const j of [0, 1]) T.set(`${Math.floor(a) + i}/${Math.floor(b) + j}`, null);
+    const u = ulkeKaro(q), s = Array.from({ length: n * n }, async (_, i) => { const b = await ulkeGetir(q, u(z, x + (i % n), y + Math.floor(i / n)), n < 3); if (!kabul(b)) throw new Error('karo 404'); return createImageBitmap(b, { colorSpaceConversion: 'none' }); });
+    const [r, ...tt] = await Promise.all([Promise.allSettled(s), ...[...T.keys()].map((a) => ton(q, ...a.split('/').map(Number)).catch(() => null))]), bozuk = r.find((v) => v.reason); [...T.keys()].forEach((a, i) => T.set(a, tt[i]));
+    const biri = tt.find(Boolean); if (bozuk || !biri) { for (const v of r) v.value?.close(); if (bozuk && !/karo 40/.test(bozuk.reason.message)) throw bozuk.reason; return null; }
+    const B = 256 * n, g = new OffscreenCanvas(B, B).getContext('2d', { willReadFrequently: true }); r.forEach((v, i) => { g.drawImage(v.value, (i % n) * 256, Math.floor(i / n) * 256, 256, 256); v.value.close(); }); const p = g.getImageData(0, 0, B, B).data; if (bosluk(p, B)) return null;
+    // çarpanlar 14. basamak karolarının ortaları arasında yumuşakça geçer: karo kenarında çizgi olmasın
+    const al = (a, b) => { const i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j, w = [(1 - s) * (1 - t), s * (1 - t), (1 - s) * t, s * t], v = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]].map(([c, d]) => T.get(`${c}/${d}`) ?? biri); return v[0].map((_, c) => v.reduce((o, e, d) => o + e[c] * w[d], 0)); };
+    const [a, b, c, d] = [al(X[0], Y[0]), al(X[1], Y[0]), al(X[0], Y[1]), al(X[1], Y[1])]; let parlak = 0;
+    for (let j = 0, i = 0; j < B; j++) { const t = (j + 0.5) / B, L = a.map((v, e) => v * (1 - t) + c[e] * t), S = b.map((v, e) => (v * (1 - t) + d[e] * t - L[e]) / B); for (let m = 0; m < B; m++, i += 4) { if (p[i] + p[i + 1] + p[i + 2] > 735) parlak++; for (let e = 0; e < 3; e++) p[i + e] = p[i + e] * (L[e * 2] + S[e * 2] * m) + L[e * 2 + 1] + S[e * 2 + 1] * m; } }
+    return parlak > B * B * 0.6 ? null : p;   // kar parlamış, ayrıntı kalmamış
+  } catch (e) { if (e.message !== 'kapalı') console.warn('ulusal görüntü', e.message); return null; }
+}
 async function yakin(z, x, y, n) {
+  return (await ulusal(z, x, y, n)) ?? esri(z, x, y, n);
+}
+async function esri(z, x, y, n) {
   try { const p = await birlestir(YAKIN, z, x, y, n); esriHata = 0; return p; } catch (e) { if (++esriHata > 5) { esriAra = Date.now() + 180e3; esriHata = 0; } throw e; }
 }
 /** Karonun 512 piksellik görüntüsü: bir alt basamağın dört karosu. */
 async function karoDoku(z, x, y) {
-  if (z >= ESRI_ILK && yakinAcik()) { if (!(await yakinVar(z + 1, x * 2, y * 2).catch(() => true))) throw new Error('yok'); return yakin(z + 1, x * 2, y * 2, 2); }
+  if (z >= ESRI_ILK && yakinAcik()) { const u = await ulusal(z + 1, x * 2, y * 2, 2); if (u) return u; if (!(await yakinVar(z + 1, x * 2, y * 2).catch(() => true))) throw new Error('yok'); return esri(z + 1, x * 2, y * 2, 2); }
   const p = z > 14 ? await yakinDoku(z, x, y) : await birlestir(UYDU, z + 1, x * 2, y * 2, 2);
   // Sentinel-2 mozaiği daha sarı ve parlak: iki kaynağın birleştiği yerde renk sıçramasın
   for (let i = 0; i < p.length; i += 4) { p[i] *= 0.9; p[i + 1] *= 0.98; p[i + 2] = Math.min(255, p[i + 2] * 1.12); }
@@ -133,13 +186,13 @@ async function karoDoku(z, x, y) {
 }
 /** Bina çatılarına giydirilecek görüntü: 14. basamak karosunun tamamı, d = 16 (1024 px) ya da 17 (2048 px) */
 async function cati({ x, y, d }) {
-  const n = 2 ** (d - 14); if (!yakinAcik()) throw new Error('kapalı'); const p = await yakin(d, x * n, y * n, n), mips = kademeler(p, 256 * n, 256 * n, bicim);
+  const n = 2 ** (d - 14); if (!yakinAcik()) throw new Error('kapalı'); const p = await esri(d, x * n, y * n, n), mips = kademeler(p, 256 * n, 256 * n, bicim);   // bu basamakta ulusal görüntü belirgin keskin değil, ama yavaş: yakındaki çatılar ondan gelir (catiYakin)
   return [{ mips }, mips.map((m) => m.data.buffer)];
 }
 /** Yakındaki çatılar için keskin parça: z basamağından 8 x 8 karo (2048 px), kullanıcının çevresi */
 async function catiYakin({ z, x, y }) {
-  if (!yakinAcik()) throw new Error('kapalı'); for (const [i, j] of [[0, 0], [6, 0], [0, 6], [6, 6]]) if (!(await yakinVar(z, x + i, y + j))) throw new Error('yok');
-  const p = await yakin(z, x, y, 8), mips = kademeler(p, 2048, 2048, bicim); return [{ mips }, mips.map((m) => m.data.buffer)];
+  if (!yakinAcik()) throw new Error('kapalı'); let p = await ulusal(z, x, y, 8); if (!p) for (const [i, j] of [[0, 0], [6, 0], [0, 6], [6, 6]]) if (!(await yakinVar(z, x + i, y + j))) throw new Error('yok');
+  p ??= await esri(z, x, y, 8); const mips = kademeler(p, 2048, 2048, bicim); return [{ mips }, mips.map((m) => m.data.buffer)];
 }
 async function yakinDoku(z, x, y) {
   // yakın görüntü kaynağı yanıt vermezse, 14'ten derin karolar: uydu görüntüsü büyütülür, üstüne OpenStreetMap yolları ve suları çizilir
