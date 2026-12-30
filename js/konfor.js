@@ -38,7 +38,7 @@ export class Konfor {
   adim(dt, kafa, bas, xr, ar, gezide) {
     if (this.is) { this.t = Math.min(1, this.t + dt / 0.22); if (this.t >= 1) { const f = this.is; this.is = null; for (const q of f) q(); } }
     // tut: {yazi, bekle(): hazır mı, enAz, enCok} saniye; yer hazır olana kadar karanlık sürer
-    else if (this.tut) { const u = this.tut, n = performance.now(); this.t = 1; u.gecen = (n - (u.bas ??= n)) / 1000;   /* gerçek saat: yükleme sırasında kareler takılınca karanlık uzamasın */ if (u.gecen > u.enCok || (u.gecen > (u.enAz ?? 0.4) && u.bekle())) { this.tut = null; u.bitti?.(); } }
+    else if (this.tut) { const u = this.tut, n = performance.now(); this.t = 1; u.gecen = (n - (u.bas ??= n)) / 1000;   /* gerçek saat: yükleme sırasında kareler takılınca karanlık uzamasın */ if (u.gecen > u.enCok || (u.gecen > (u.enAz ?? 0.4) && u.bekle(u.gecen))) { this.tut = null; u.bitti?.(); } }
     else this.t = Math.max(0, this.t - dt / 0.45);
     this.u.uKara.value = this.t; const v = this.perde.visible = this.t > 0;
     const m = Math.hypot(bas.x - this.merkez.x, bas.z - this.merkez.z); this.disarida = xr && ar && gezide && m > (this.disarida ? 0.7 : 0.9);

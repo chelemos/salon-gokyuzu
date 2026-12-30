@@ -7,6 +7,7 @@ import { Sahne, ortak, yazi, UZAK } from './sahne.js';
 import { Saturn } from './saturn.js';
 import { Panel } from './panel.js';
 import { Gezi } from './gezi.js';
+import { Zaman } from './zaman.js';
 import { Netlik } from './netlik.js';
 import { ortuAyarla, katmanSifirla } from './katman.js';
 import { hikaye, KARSILAMA, anlat, sesAcik, sesAyarla, sus } from './anlatim.js';
@@ -56,7 +57,7 @@ function gokYaziMetni(h) {
   return mesafe ? metin + ` Gördüğün ışık oradan yaklaşık ${mesafe} yıl önce yola çıktı.` : metin;
 }
 function durum() {
-  if (gezi?.panelde) return gezi.durum();
+  if (gezi?.panelde) return gezi.durum(); if (zy?.acik && !kuzeyKip) return { ...zy.durum() };
   const kip = kuzeyKip ? null : secili;
   const t = gok.tarih.toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   let baslik = 'Salonda Gökyüzü', metin = KARSILAMA, alt = `${gok.yer.ad} · ${t}`;
@@ -80,7 +81,7 @@ function durum() {
     { id: 'gok', ad: ['Bütün gök', 'Oda kaybolsun', 'Yalnız tavan'][bakis] },
     { id: 'takim', ad: 'Çizgiler', secili: S.takimMalz.uniforms.uHepsi.value > 0 },
     { id: 'ses', ad: sesAcik() ? 'Sesi kapat' : 'Sesi aç' },
-    { id: 'geri', ad: '1 saat geri' }, { id: 'ileri', ad: '1 saat ileri' }, { id: 'simdi', ad: 'Şimdi', secili: hedefKayma === 0 },
+    { id: 'geri', ad: '1 saat geri' }, { id: 'ileri', ad: '1 saat ileri' }, { id: 'simdi', ad: 'Şimdi', secili: hedefKayma === 0 }, { id: 'zaman', ad: 'Doğduğun gece, tutulmalar', secili: true },
     { id: 'ara', ad: 'Yer, gezegen ara' },
     ...(xrKip ? [{ id: 'kuzey', ad: 'Kuzeyi ayarla' }] : []),
     ...(xrKip === 'immersive-ar' && !tavanBulundu && bakis === 0 ? [{ id: 'alcalt', ad: 'Tavan alçalsın' }, { id: 'yukselt', ad: 'Tavan yükselsin' }] : []),
@@ -108,8 +109,9 @@ function yenile() {
 
 function bas_(id) {
   if (gezi.panelde) { gezi.bas_(id); if (gezi.menu !== 'arama') $('#ara input').value = ''; return; }
+  if (zy.acik && zy.bas_(id)) { yenile(); return; }
   if (id === 'ara') { gezi.aramaAc(); return; }
-  if (id === 'uzay' || id === 'dunya') gezi.vazgec(); else if (!gezi.haber.includes('hazırlanıyor')) gezi.haber = '';
+  if (id === 'uzay' || id === 'dunya' || id === 'zaman') gezi.vazgec(); else if (!gezi.haber.includes('hazırlanıyor')) gezi.haber = '';
   if (id === 'uzay') cik(); else if (id === 'dunya') gezi.dunyayaIn(); else if (id === 'iss') { gezi.istasyona('iss'); }
   else if (id === 'saturn') saturn.hal === 'burada' || saturn.hal === 'geliyor' ? gonder() : cagir();
   else if (id === 'gok') bakisAyarla((bakis + 1) % 3);
@@ -117,7 +119,7 @@ function bas_(id) {
   else if (id === 'ses') sesAyarla(!sesAcik());
   else if (id === 'geri') hedefKayma -= SAAT;
   else if (id === 'ileri') hedefKayma += SAAT;
-  else if (id === 'simdi') hedefKayma = 0;
+  else if (id === 'simdi') hedefKayma = 0; else if (id === 'zaman' && !zy.acik) { secili = null; cikis = 0; S.takimMalz.uniforms.uSecili.value = -1; zy.ac(); anlat('zt:zaman'); }
   else if (id === 'kuzey') kuzeyKip = true;
   else if (id === 'vazgec') kuzeyKip = false;
   else if (id === 'alcalt' || id === 'yukselt') ortak.uMerkez.value.y = THREE.MathUtils.clamp(ortak.uMerkez.value.y + (id === 'alcalt' ? -0.05 : 0.05), 2, 5);
@@ -129,11 +131,11 @@ function cik() { if (cikis || gezi.gezide) return; cikis = zaman + 2; bakisAyarl
 /** gezi.js kip değiştirince: salona ait şeyler gizlenir ya da geri gelir */
 /** Gözlükte keskinlik: Dünya'da çizilecek şey çok, kare başına süre uzasın (72 Hz) ve kenarlar biraz kabalaşsın; öbür yerlerde her şey tam keskin. */
 function xrAyar(yer) {
-  const s = renderer.xr.getSession(); if (!s) return; netlik.yerDegisti(yer); const hz = yer === 'dunya' ? 72 : 90; renderer.xr.setFoveation(yer === 'dunya' ? 0.3 : 0);
+  const s = renderer.xr.getSession(); if (!s) return; netlik.yerDegisti(yer); const agir = yer === 'dunya' || yer === 'yuzey', hz = agir ? 72 : 90; renderer.xr.setFoveation(agir ? 0.3 : 0);
   if (s.supportedFrameRates?.includes(hz) && s.frameRate !== hz) s.updateTargetFrameRate(hz).catch(() => {});
 }
 function kipDegisti(yer) {
-  const salon = yer === 'salon'; cikis = 0; xrAyar(yer); for (const e of eller) { e.tutuyor = false; e.neyle = ''; e.ucuyor = 0; }
+  const salon = yer === 'salon'; zy.kapat(); cikis = 0; xrAyar(yer); for (const e of eller) { e.tutuyor = false; e.neyle = ''; e.ucuyor = 0; }
   saturn.hal = 'yok'; saturn.visible = false; etiket.visible = false; secili = null; kuzeyKip = salon && kuzeyLazim; S.takimMalz.uniforms.uSecili.value = -1; S.takimMalz.uniforms.uHepsi.value = 0.34; for (const y of S.takimAdlari) y.visible = true;
   if (!salon) hedefKayma = gok.kayma = 0;   // geziler hep şu anı gösterir
   oda.visible = salon && xrKip !== 'immersive-ar'; bakisAyarla(0); ortak.uAcik.value = ortak.uOda.value = 0;
@@ -143,6 +145,7 @@ function kipDegisti(yer) {
 }
 function bakisAyarla(b) { bakis = b; hedefAcik = b ? 1 : 0; hedefOda = b === 2 ? 1 : 0; }
 function sec(h) {
+  if (zy.acik) { if (zy.menu === 'tarih') { zy.isaretSil(); zy.secim = h; anlat(h.id); yenile(); } return; }
   secili = h;
   S.takimMalz.uniforms.uSecili.value = h.tur === 'takim' ? h.k.ti : -1;
   if (h.tur === 'gezegen' && h.gid === 'Saturn' && saturn.hal === 'yok') cagir();
@@ -282,7 +285,7 @@ function tikla(e) {
     return;
   }
   if (saturnUstunde(e)) { yakala(e, 'tetik'); return; }
-  const h = S.bul(bas, e.d); if (h) { titret(e, 0.4, 25); sec(h); }
+  const h = S.bul(bas, e.d); if (h && (!zy.acik || zy.menu === 'tarih')) { titret(e, 0.4, 25); sec(h); }
 }
 
 // göğe tutulan ışının ucundaki ad
@@ -313,7 +316,7 @@ function ellerAdim(dt) {
     } else if (saturnUstunde(e)) { boy = Math.max(0.05, e.o.distanceTo(saturn.position) - saturn.scale.x); renk = 0.9; }
     else if (gezi.gezide) {
       const h = gezi.hedef(e.o, e.d); boy = 3; renk = e.kaynak.hand ? 0.15 : 0.3;
-      if (h) { renk = 0.75; if (h.tur !== 'yer') { ad = h; adYon = e.d; } e.nokta.visible = !e.ucuyor; const u = h.tur === 'yer' ? THREE.MathUtils.clamp(h.u * gezi.dunya.s, 0.5, 50) : 50; e.nokta.position.copy(e.o).addScaledVector(e.d, u); e.nokta.scale.setScalar(u * 0.0045); }
+      if (h) { renk = 0.75; if (h.tur !== 'yer') { ad = h; adYon = e.d; } e.nokta.visible = !e.ucuyor; const u = h.tur === 'yer' ? THREE.MathUtils.clamp(h.u * (gezi.yer === 'yuzey' ? gezi.yuz : gezi.dunya).s, 0.5, 50) : 50; e.nokta.position.copy(e.o).addScaledVector(e.d, u); e.nokta.scale.setScalar(u * 0.0045); }
     } else if (!kuzeyKip) {
       const h = S.bul(bas, e.d);
       if (h) { ad = h; boy = 4; renk = 0.7; e.nokta.visible = true; e.nokta.position.copy(bas).addScaledVector(e.d, UZAK * 0.9); e.nokta.scale.setScalar(UZAK * 0.0035); }
@@ -337,7 +340,7 @@ function ellerAdim(dt) {
   }
   yukariT = yukari ? yukariT + dt : 0; if (yukariT > 0.45) { yukariT = -9; cik(); }
   zamanAkiyor = zamanHiz !== 0;
-  if (zamanHiz) { gok.kayma += zamanHiz * dt * 1.6 * SAAT; hedefKayma = gok.kayma || 1; }
+  if (zamanHiz && zy.acik) zy.kaydir(zamanHiz * dt); else if (zamanHiz) { gok.kayma += zamanHiz * dt * 1.6 * SAAT; hedefKayma = gok.kayma || 1; }
   panel.uzerinde(ust); if (panel.visible) panel.tut(tutar); etiketKoy(ad, adYon);
 }
 
@@ -407,12 +410,13 @@ function kareCiz(ms, kare) {
   if (cikis && zaman > cikis) { cikis = 0; gezi.uzayaCik(); }
   if (xr) { if (!gezi.gezide) tavanBul(kare); ellerAdim(dt); if (panel.visible) panel.lookAt(bas); panel.katmanAdim(renderer, dt, bas, gezi.konfor.oda.visible); ortuAyarla(renderer, gezi.ortulu(bas)); }
   const k = 1 - Math.exp(-2.2 * dt), u = ortak;
+  const olay = zy.adim(dt); if (olay) gok.kayma = hedefKayma;
   const fark = hedefKayma - gok.kayma;
   if (Math.abs(fark) > 500) gok.kayma += fark * (1 - Math.exp(-3 * dt)); else gok.kayma = hedefKayma;
-  const kayiyor = Math.abs(fark) > 500 || zamanAkiyor;
-  if (kayiyor || zaman - sonHesap > 1) { gok.hesapla(); sonHesap = zaman; }
+  const kayiyor = Math.abs(fark) > 500 || zamanAkiyor || olay;
+  if (kayiyor || zaman - sonHesap > 1) { gok.hesapla(); sonHesap = zaman; } zy.ciz();
   // panel tuvali pahalı: zaman kayarken saniyede en çok 4 kez
-  if (zaman - sonPanel > (kayiyor ? 0.25 : 1) || (kaydi && !kayiyor)) { sonPanel = zaman; yenile(); }
+  if (zaman - sonPanel > (olay ? 0.5 : kayiyor ? 0.25 : 1) || (kaydi && !kayiyor)) { sonPanel = zaman; yenile(); }
   kaydi = kayiyor;
   u.uYaricap.value += (hedefYaricap - u.uYaricap.value) * (1 - Math.exp(-1.1 * dt));
   u.uAcik.value += THREE.MathUtils.clamp(hedefAcik - u.uAcik.value, -dt / 2.2, dt / 2.2);
@@ -517,16 +521,17 @@ async function xrBul() {
     const b = $('#gir'); b.hidden = false; b.onclick = () => gir(k); donusBak(); return;
   }
 }
-let gezi = null, kuzeyLazim = false, surecek = null; const netlik = new Netlik(renderer.xr);
+let gezi = null, zy = null, kuzeyLazim = false, surecek = null; const netlik = new Netlik(renderer.xr);
 async function gir(kip) {
   const b = $('#gir'); b.disabled = true; if (disBekle) { disBekle = false; window.stop(); }   // yavaş açılan dış sayfa, gözlüğe dönüldükten sonra oturumu kapatmasın
   try {
     const s = await navigator.xr.requestSession(kip, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'plane-detection', 'layers'] });
     renderer.xr.setReferenceSpaceType('local-floor'); netlik.hazirla();
-    gezi.bitir(); cikis = 0; xrKip = kip; oda.visible = kip === 'immersive-vr'; basla = karsilandi = false; tavanBulundu = false; bakisAyarla(0);
+    zy.kapat(); gezi.bitir(); cikis = 0; xrKip = kip; oda.visible = kip === 'immersive-vr'; basla = karsilandi = false; tavanBulundu = false; bakisAyarla(0);
     ortak.uAcik.value = ortak.uOda.value = ortak.uYaricap.value = hedefYaricap = 0; ortak.uMerkez.value.set(0, 2.6, 0);
     secili = null; S.takimMalz.uniforms.uSecili.value = -1; saturn.hal = 'yok'; saturn.visible = false; etiket.visible = false;
     s.addEventListener('end', () => {
+      zy.kapat();
       xrKip = null; oda.visible = true; panel.visible = etiket.visible = false; kuzeyKip = false; kuzey = 0; sus();
       for (const e of eller) { e.tutuyor = false; e.nokta.visible = false; }
       gezi.bitir(); oda.visible = true; cikis = 0; kuzeyLazim = false;
@@ -538,7 +543,7 @@ async function gir(kip) {
     await renderer.xr.setSession(s);
     katmanSifirla(); xrAyar('salon'); panel.oturum();
     // görünüm yeniden ortalanınca (Meta düğmesine uzun basış) eski yerler ve kuzey geçersizdir: yeniden kur, kuzeyi iste
-    renderer.xr.getReferenceSpace()?.addEventListener('reset', () => { if (gezi.gezide) { basla = false; kuzeyLazim = true; tavanBulundu = false; return; } basla = false; tavanBulundu = false; ortak.uYaricap.value = 0; kuzeyKip = true; yenile(); });
+    renderer.xr.getReferenceSpace()?.addEventListener('reset', () => { zy.kapat(); if (gezi.gezide) { basla = false; kuzeyLazim = true; tavanBulundu = false; return; } basla = false; tavanBulundu = false; ortak.uYaricap.value = 0; kuzeyKip = true; yenile(); });
     yenile();
   } catch (e) {
     console.error(e); xrKip = null; oda.visible = true; $('#hata').textContent = 'Gözlük görünümü açılamadı: ' + e.message; $('#hata').hidden = false;
@@ -550,9 +555,29 @@ function konumAl() {
   if (!navigator.geolocation) { b.textContent = 'Konum yok: Ankara'; return; }
   b.textContent = 'Konum aranıyor…';
   navigator.geolocation.getCurrentPosition((p) => {
-    gok.yer = { enlem: p.coords.latitude, boylam: p.coords.longitude, ad: 'Bulunduğun yer' }; sonHesap = -9; b.textContent = 'Konum: bulunduğun yer';
+    const y = { enlem: p.coords.latitude, boylam: p.coords.longitude, ad: 'Bulunduğun yer' }; if (zy?.asil) zy.asil.yer = y; else gok.yer = y; sonHesap = -9; b.textContent = 'Konum: bulunduğun yer';
   }, () => { b.textContent = 'Konum alınamadı: Ankara'; }, { timeout: 12000, maximumAge: 3600e3 });
 }
+
+// ---- zaman yolculuğunun salona dokunduğu yerler (zaman.js)
+let zOnce = null, zIz = null; const zSakla = () => { zOnce ??= { kuzey, bakis, yaw, pitch, fov: kamera.fov }; };
+const zamanIsleri = {
+  kayma: () => hedefKayma,
+  /** Uzak bir güne atlarken gök çılgınca dönmez: üç günden uzağa bir karede gidilir */
+  git(k) { hedefKayma = k; if (Math.abs(k - gok.kayma) > 20 * SAAT) { gok.kayma = k; sonHesap = -9; } },
+  /** verilen yön (azimut, yükseklik) karşıya gelir: gözlükte gök döner, ekranda kamera */
+  bak(az, alt) {
+    zSakla(); zIz = [az, alt]; az *= Math.PI / 180; if (xrKip) { const f = v1.copy(basYon).setY(0).normalize(); kuzey = Math.atan2(f.x, f.z) - Math.PI + az; return; }
+    kamera.fov = innerWidth < innerHeight ? 58 : 42; kamera.updateProjectionMatrix(); yaw = -az; pitch = THREE.MathUtils.clamp((alt - kamera.fov * (innerWidth < innerHeight ? 0.2 : 0.06)) * Math.PI / 180, -0.3, 1.45); bakUygula();
+  },
+  /** ekranda kamera Güneş'i ya da Ay'ı izler (parmakla çevrilen yön korunur); gözlükte ufuk yerinde durur, cisim kendi yolunda ilerler */
+  izle(az, alt) { if (!xrKip && zIz && !parmak.size) { yaw -= THREE.MathUtils.euclideanModulo(az - zIz[0] + 180, 360) * Math.PI / 180 - Math.PI; pitch = THREE.MathUtils.clamp(pitch + (alt - zIz[1]) * Math.PI / 180, -1.5, 1.5); bakUygula(); } zIz = [az, alt]; },
+  cevir(v) { if (xrKip) return; zSakla(); yaw = Math.atan2(-v.x, -v.z); pitch = THREE.MathUtils.clamp(Math.asin(v.y) - (innerWidth < innerHeight ? 0.25 : 0), -0.3, 1.45); bakUygula(); },
+  oda() { zSakla(); if (saturn.hal !== 'yok') gonder(); bakisAyarla(2); },
+  acGok() { zSakla(); if (!bakis) bakisAyarla(1); },
+  geriBak() { if (!zOnce) return; const o = zOnce; zOnce = null; kuzey = o.kuzey; bakisAyarla(o.bakis); if (!xrKip) { yaw = o.yaw; pitch = o.pitch; kamera.fov = o.fov; kamera.updateProjectionMatrix(); bakUygula(); } },
+  metin: (h) => (h.tur === 'gezegen' ? `${hikaye(h.id) ?? ''} O anki uzaklığı: ${uzaklik(gok.cisim.get(h.gid).uzaklik)}.` : gokYaziMetni(h)),
+};
 
 async function kur() {
   try {
@@ -560,13 +585,14 @@ async function kur() {
     S = new Sahne(gok); sahne3.add(S.kok, S.oda);
     setTimeout(() => S.samanyolu8(renderer), 9000); gezi = new Gezi({ sahne: S, sahne3, kamera, renderer, gok, eller, bas, basYon, anlat, sus, yenile, titret, sesAcik, yazi: gokYaziMetni, uzaklik, araAc, googleAc, kipDegisti, bak: (p) => { if (!xrKip) { yaw = 0; pitch = p; bakUygula(); kamera.updateMatrixWorld(true); basYon.set(0, 0, -1).applyQuaternion(kamera.quaternion); } }, sesDegis: () => sesAyarla(!sesAcik()), saturnVar: () => saturn.hal === 'burada',
       get S() { return S; }, get xr() { return renderer.xr.isPresenting; }, get ar() { return xrKip === 'immersive-ar'; } });
+    zy = new Zaman({ gok, S, yenile, anlat, sus, ...zamanIsleri });
     ortak.uMerkez.value.set(0, 2.6, -0.5); hedefYaricap = 1.5;
     kuzey = 0; yaw = 0; bakUygula(); boyutla();
     $('#hata').hidden = true; $('#konum').onclick = konumAl; renderer.xr.enabled = true;
     yenile(); renderer.setAnimationLoop(kareCiz); await xrBul();
   } catch (e) { console.error(e); $('#hata').textContent = 'Açılamadı: ' + e.message; }
 }
-if (new URLSearchParams(location.search).has('dene')) window.__sg = { get gezi() { return gezi; }, netlik, yol, gok, saturn, panel, ortak, kamera, eller, renderer, bas_, sec, get S() { return S; }, get bas() { return bas; }, bak(y, p) { yaw = y; pitch = p; bakUygula(); }, get kuzey() { return kuzey; }, set kuzey(k) { kuzey = k; } };
+if (new URLSearchParams(location.search).has('dene')) window.__sg = { get gezi() { return gezi; }, get zy() { return zy; }, netlik, yol, gok, saturn, panel, ortak, kamera, eller, renderer, bas_, sec, get S() { return S; }, get bas() { return bas; }, bak(y, p) { yaw = y; pitch = p; bakUygula(); }, get kuzey() { return kuzey; }, set kuzey(k) { kuzey = k; } };
 kur();
 // yerel denemede eski dosya gelmesin diye yalnız yayında
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

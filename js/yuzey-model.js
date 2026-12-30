@@ -1,0 +1,44 @@
+// Hazır modeli olmayan araçlar, gerçek ölçüleriyle kodda kurulur (metre; öne bakış: -Z, yukarı: +Y).
+import * as THREE from 'three';
+const M = (renk, met = 0, pur = 0.7, ek = {}) => new THREE.MeshStandardMaterial({ color: renk, metalness: met, roughness: pur, ...ek });
+const kutu = (g, m, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+/** a'dan b'ye çubuk */
+const cubuk = (g, m, a, b, r, n = 8) => { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), n), m); o.position.copy(p).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(o); return o; };
+const cizim = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+
+/** Lazer aynası: 46 santimlik tepside 100 küçük prizma; tepsi Dünya'ya doğru eğik durur */
+function ayna() {
+  const g = new THREE.Group(), al = M('#c9ccd0', 0.55, 0.45), cam = M('#5f7488', 0.2, 0.08, { emissive: '#0c1620' }), t = new THREE.Group(), n = 10, a = 0.46 / n; t.position.y = 0.3; t.rotation.x = 0.42;
+  kutu(t, al, 0, 0, 0, 0.47, 0.05, 0.47); const halka = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0195, 0.0195, 0.012, 14), al, n * n), goz = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0155, 0.0155, 0.0135, 14), cam, n * n), m = new THREE.Matrix4();
+  for (let i = 0; i < n * n; i++) { m.setPosition((i % n - 4.5) * a, 0.03, (Math.floor(i / n) - 4.5) * a); halka.setMatrixAt(i, m); goz.setMatrixAt(i, m); } halka.frustumCulled = goz.frustumCulled = false; t.add(halka, goz); g.add(t);
+  kutu(g, al, 0, 0.03, 0, 0.66, 0.03, 0.5); for (const x of [-0.2, 0.2]) { cubuk(g, al, [x, 0.03, 0.18], [x, 0.38, 0.19], 0.011); cubuk(g, al, [x, 0.03, -0.18], [x, 0.21, -0.2], 0.011); } cubuk(g, al, [0.3, 0.03, -0.1], [0.3, 0.42, -0.1], 0.008); return g;
+}
+/** Lunokhod: küvet biçimli gövde, açık güneş panelli kapak, sekiz tel tekerlek, öndeki iki kamera, sivri külah anten */
+function luno() {
+  const g = new THREE.Group(), gumus = M('#b9bcc0', 0.75, 0.42), mat = M('#8d9095', 0.5, 0.6), koyu = M('#2c2e31', 0.3, 0.7), cam = M('#0b0e14', 0.2, 0.12), beyaz = M('#d8d6cf', 0.05, 0.8);
+  const bez = cizim(512, 256, (c, w, h) => { c.fillStyle = '#b4b6b9'; c.fillRect(0, 0, w, h); for (let i = 0; i < 900; i++) { const k = 150 + ((i * 7919) % 90); c.fillStyle = `rgba(${k},${k},${k + 3},.35)`; c.fillRect((i * 193) % w, (i * 389) % h, 6 + (i * 31) % 26, 2 + (i * 17) % 9); } c.strokeStyle = 'rgba(70,72,76,.55)'; c.lineWidth = 2; for (let x = 0; x < w; x += 64) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } });
+  const gv = new THREE.Mesh(new THREE.LatheGeometry([[0, 0.42], [0.55, 0.42], [0.66, 0.48], [0.8, 0.8], [0.98, 1.08], [1.03, 1.12], [1.03, 1.17], [0.96, 1.19], [0, 1.19]].map(([x, y]) => new THREE.Vector2(x, y)), 48), M('#ffffff', 0.55, 0.5, { map: bez })); gv.scale.z = 1.05; g.add(gv);
+  const pil = cizim(512, 512, (c, w, h) => { c.fillStyle = '#8f8f8a'; c.fillRect(0, 0, w, h); for (let y = 0; y < 26; y++) for (let x = 0; x < 13; x++) { const k = (x * 37 + y * 91) % 14; c.fillStyle = `rgb(${18 + k},${24 + k},${52 + k * 2})`; c.fillRect(x * 39.4 + 1.5, y * 19.7 + 1.5, 36.5, 17); } });
+  const kapak = new THREE.Group(); kapak.position.set(0, 1.19, 1.04); kapak.rotation.x = 1.92; const kp = new THREE.Mesh(new THREE.CylinderGeometry(1.03, 1.0, 0.07, 48), [gumus, M('#d6d6d6', 0.3, 0.6), M('#ffffff', 0.25, 0.28, { map: pil })]); kp.position.set(0, 0, -1.04); kapak.add(kp); g.add(kapak);   // kapak arkadan açılır, iç yüzü güneş paneli
+  const tk = new THREE.TorusGeometry(0.245, 0.012, 6, 36), gb = new THREE.CylinderGeometry(0.055, 0.055, 0.2, 14), ku = new THREE.BoxGeometry(0.215, 0.012, 0.02), teller = new THREE.CylinderGeometry(0.25, 0.25, 0.2, 36, 1, true), ag = cizim(256, 64, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = 'rgba(190,192,196,.95)'; c.lineWidth = 1.5; for (let i = -h; i < w + h; i += 9) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + h, h); c.moveTo(i + h, 0); c.lineTo(i, h); c.stroke(); } }); ag.wrapS = THREE.RepeatWrapping; ag.repeat.x = 3; const agM = M('#ffffff', 0.6, 0.5, { map: ag, alphaTest: 0.4, side: THREE.DoubleSide });
+  for (const s of [-1, 1]) { kutu(g, mat, s * 0.62, 0.5, 0, 0.12, 0.1, 1.7);
+    for (let i = 0; i < 4; i++) { const w = new THREE.Group(), z = (i - 1.5) * 0.555; w.position.set(s * 0.8, 0.255, z); for (const x of [-0.1, 0, 0.1]) { const o = new THREE.Mesh(tk, gumus); o.rotation.y = Math.PI / 2; o.position.x = x; w.add(o); } const y = new THREE.Mesh(teller, agM); y.rotation.z = Math.PI / 2; w.add(y); const b = new THREE.Mesh(gb, mat); b.rotation.z = Math.PI / 2; w.add(b);
+      for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, o = new THREE.Mesh(ku, gumus); o.position.set(0, Math.cos(a) * 0.253, Math.sin(a) * 0.253); o.rotation.x = a; w.add(o); if (k % 2 === 0) for (const x of [-0.09, 0.09]) cubuk(w, gumus, [x * 0.6, Math.cos(a) * 0.05, Math.sin(a) * 0.05], [x, Math.cos(a) * 0.245, Math.sin(a) * 0.245], 0.004, 5); }
+      g.add(w); cubuk(g, mat, [s * 0.62, 0.5, z], [s * 0.68, 0.27, z], 0.03); } }
+  for (const x of [-0.2, 0.2]) { const o = cubuk(g, beyaz, [x, 0.86, -0.72], [x, 0.84, -1.0], 0.085, 20); const l = cubuk(g, cam, [x, 0.84, -0.995], [x, 0.8393, -1.01], 0.062, 20); o.renderOrder = l.renderOrder = 12; }
+  for (const s of [-1, 1]) { cubuk(g, beyaz, [s * 0.86, 0.95, -0.35], [s * 1.02, 0.93, -0.42], 0.07, 16); cubuk(g, cam, [s * 1.018, 0.93, -0.419], [s * 1.03, 0.9298, -0.4245], 0.05, 16); }
+  { cubuk(g, gumus, [0.52, 1.17, -0.55], [0.52, 1.5, -0.55], 0.018); const k = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.62, 20, 1), beyaz); k.position.set(0.52, 1.8, -0.55); g.add(k); }   // külah anten
+  { cubuk(g, gumus, [-0.45, 1.17, -0.62], [-0.45, 1.62, -0.62], 0.02); const s = new THREE.Group(); s.position.set(-0.45, 1.72, -0.62); s.rotation.set(-0.7, 0.3, 0); const k = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 12), koyu); k.position.y = 0.2; s.add(k); for (let i = 0; i < 9; i++) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.005, 5, 18), gumus); h.rotation.x = Math.PI / 2; h.position.y = 0.02 + i * 0.05; s.add(h); } g.add(s); }   // sarmal anten
+  kutu(g, beyaz, 0, 1.0, -1.06, 0.45, 0.2, 0.08, -0.35); for (let i = 0; i < 14; i++) { const o = new THREE.Mesh(new THREE.CircleGeometry(0.026, 3), cam); o.position.set((i % 7 - 3) * 0.06, 1.0 + (i > 6 ? -0.045 : 0.045), -1.104 - (i > 6 ? -0.016 : 0.016)); o.rotation.set(0.35, Math.PI, i % 2 ? Math.PI : 0); g.add(o); }   // Fransız yapımı lazer aynası
+  cubuk(g, koyu, [0, 0.62, 0.9], [0, 0.255, 1.22], 0.012); const o9 = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 6, 20), gumus); o9.position.set(0, 0.12, 1.25); o9.rotation.y = Math.PI / 2; g.add(o9); return g;   // arkadaki yol ölçen dokuzuncu tekerlek
+}
+/** Bayrak: 0,91 x 1,52 m, üst kenarında çubuk (hava yok, dalgalanmaz). devrik: Apollo 11'inki kalkışta devrildi */
+function bayrakKur(devrik) {
+  const g = new THREE.Group(), al = M('#d5d7da', 0.6, 0.4), d = cizim(1024, 612, (c, w, h) => {   // yarım yüzyıllık morötesi ışık: renkler solgun
+    for (let i = 0; i < 13; i++) { c.fillStyle = i % 2 ? '#ece8e0' : '#c08a80'; c.fillRect(0, (i * h) / 13, w, h / 13 + 1); } c.fillStyle = '#8089a6'; c.fillRect(0, 0, w * 0.4, (h * 7) / 13); c.fillStyle = '#eeeae2';
+    for (let r = 0; r < 9; r++) for (let k = 0; k < (r % 2 ? 5 : 6); k++) { const x = w * 0.4 * ((k * 2 + (r % 2 ? 2 : 1)) / 12), y = ((h * 7) / 13) * ((r + 1) / 10); c.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, q = i % 2 ? 6 : 15; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill(); } });
+  const k = new THREE.PlaneGeometry(1.52, 0.91, 40, 20), p = k.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), a = 0.455 - y; p.setZ(i, (Math.sin(x * 9 + y * 2.2) * 0.018 + Math.sin(x * 21 - y * 5) * 0.007 + Math.sin(y * 8 + x * 3) * 0.01) * (0.35 + a)); } k.computeVertexNormals();
+  const b = new THREE.Mesh(k, M('#ffffff', 0, 0.9, { map: d, side: THREE.DoubleSide })); b.position.set(0.78, 1.62, 0); g.add(b); cubuk(g, al, [0, -0.1, 0], [0, 2.1, 0], 0.0125, 10); cubuk(g, al, [0, 2.085, 0], [1.54, 2.085, 0], 0.009, 8);
+  if (!devrik) return g; const o = new THREE.Group(); g.rotation.set(-Math.PI / 2 + 0.035, 0, 0.2); g.position.y = 0.05; o.add(g); return o;
+}
+export const KURULAN = { ayna, luno, bayrak: () => bayrakKur(false), bayrakdevrik: () => bayrakKur(true) };

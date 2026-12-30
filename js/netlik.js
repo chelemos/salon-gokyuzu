@@ -24,7 +24,7 @@ export class Netlik {
   ayrilan() { const h = this.boyut()?.[1] ?? 0; return h > 1700 && h < 3400 ? h / 1760 : BOYLAR[sira]; }
   /** 0.4.0'ın netliği (1,3): bunun altına hiç inilmez */
   enaz() { return Math.min(1, ESKI / this.ayrilan()); }
-  temel() { return this.yer === 'dunya' ? this.enaz() : Math.min(1, ILK / this.ayrilan()); }
+  temel() { return this.yer === 'dunya' || this.yer === 'yuzey' ? this.enaz() : Math.min(1, ILK / this.ayrilan()); }
   yerDegisti(yer) {
     this.yer = yer; this.olc = Math.min(this.temel(), this.tavan[yer] ?? 1); this.sifirla(); const l = this.xr.getBaseLayer?.();
     // görüntüyü ekrana taşırken keskinleştirme (Quest Browser 31.2'den beri); yalnız çizilecek şeyin az olduğu yerlerde

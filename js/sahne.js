@@ -16,11 +16,12 @@ export const ortak = {
   uOda: { value: 0 },     // 0 oda görünür, 1 oda tamamen kaybolur (yer de kararır)
   uUzay: { value: 0 },   // 1 uzay/yeryüzü kipi: ufuk ve tavan yok, yıldızlar her yönde
   uDerin: { value: 0 },  // 1 gezegenler arasında: gözle görülmeyen sönük yıldızlar da çizilir
+  uYildiz: { value: 1 }, // yıldızların parlaklığı: Ay'da gündüz kısılır, Mars'ta gündüz söner
   uZaman: { value: 0 },
   uNokta: { value: 900 }, // 1 radyanın piksel karşılığı
 };
 const DELIK = /* glsl */ `
-uniform vec3 uMerkez; uniform float uYaricap, uAcik, uOda, uUzay;
+uniform vec3 uMerkez; uniform float uYaricap, uAcik, uOda, uUzay, uYildiz;
 float delik(vec3 goz, vec3 d) {
   if (uUzay > 0.5) return 1.0;
   float ufuk = smoothstep(-0.002, 0.02, d.y);
@@ -147,7 +148,7 @@ export class Sahne {
           if(uS8k>0.){ float l=textureLod(uS8,w,0.).r; k*=mix(1.,min(l*l/max(dot(k,vec3(.3333)),.006),4.),uS8k); }
           vec3 s=uGs<.5?textureLod(uSaman,u,0.).rgb:sqrt(k)*(uUzay>.5?1.:.86);
           vec3 g=mix(vec3(.060,.085,.165),vec3(.018,.028,.070),smoothstep(0.,.7,d.y))+s*s*vec3(.78,.80,.90);
-          g+=${KUM}; if(uUzay>.5) gl_FragColor=vec4(vec3(.006,.008,.018)+s*s*vec3(.95,.97,1.08)+${KUM},1.);
+          g+=${KUM}; if(uUzay>.5) gl_FragColor=vec4(vec3(.006,.008,.018)*uYildiz+s*s*vec3(.95,.97,1.08)*uYildiz*uYildiz+${KUM},1.);
           else gl_FragColor=vec4(d.y>0.?g:mix(g,yer,smoothstep(0.,-.02,d.y)),a);
         }`,
     });
@@ -185,9 +186,9 @@ export class Sahne {
   }
   kurYildiz() {
     const Y = this.gok.yildiz; this.noktalar(Y.length, (i) => Y[i]);
-    this.adli = Y.map((s, i) => ({ s, i })).filter((q) => q.s[7] && q.s[2] < 3.2)
-      .map(({ s }) => ({ tur: 'yildiz', id: 'y:' + s[8], ad: s[7], j: birim(s[0], s[1]), s }));
+    this.adli = Y.filter((s) => s[7] && s[2] < 3.2).map((s) => this.yildizOge(s));
   }
+  yildizOge(s) { return { tur: 'yildiz', id: 'y:' + s[8], ad: s[7], j: birim(s[0], s[1]), s }; }
   noktalar(n, al) {
     const p = new Float32Array(n * 3), r = new Float32Array(n * 3), k = new Float32Array(n), c = new THREE.Color();
     for (let i = 0; i < n; i++) {
@@ -211,7 +212,7 @@ export class Sahne {
           float px=b*uNokta; float en=max(px,3.);
           // ufka yakın yıldızlar daha çok kırpışır
           float kirp=uUzay>.5?1.:1.-.28*(1.-smoothstep(.1,.7,d.y))*(.5+.5*sin(uZaman*(5.+fract(position.x*7.)*6.)+position.y*40.));
-          vA=delik(cameraPosition,d)*clamp(.42+.80*pow(isik,.36),0.,1.)*exp(-.75*max(kadir-6.3,0.))*min(1.,.45+.75*px*px/(en*en))*kirp*max(uUzay,smoothstep(0.,.12,d.y));
+          vA=delik(cameraPosition,d)*clamp(.42+.80*pow(isik,.36),0.,1.)*exp(-.75*max(kadir-6.3,0.))*min(1.,.45+.75*px*px/(en*en))*kirp*max(uUzay,smoothstep(0.,.12,d.y))*uYildiz;
           vR=renk; gl_PointSize=en; gl_Position=projectionMatrix*viewMatrix*p; if(vA<.004) gl_Position=vec4(2.,2.,2.,1.); }`,
       fragmentShader: `varying vec3 vR; varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.;
           float a=exp(-r*r*6.)*1.3+exp(-r*r*40.); a*=1.-smoothstep(.8,1.,r); vec3 c=mix(vR,vec3(1.),exp(-r*r*26.)*.7);
@@ -341,7 +342,7 @@ export class Sahne {
     this.oda.visible = salon; if (this.sonuk) this.sonuk.visible = ortak.uDerin.value > 0;
     const s8 = this.kubbe.material.uniforms.uS8k; if (s8.value > 0 && s8.value < 1) s8.value = Math.min(1, s8.value + 0.02);
     for (const y of this.yonler) y.visible = salon;
-    for (const c of this.cisimler.values()) c.kap.visible = salon;
+    for (const [id, c] of this.cisimler) c.kap.visible = salon && !this.gizli?.has(id);
     this.kok.updateMatrixWorld(true);
     this.kubbe.material.uniforms.uTers.value.setFromMatrix4(this.yildizG.matrixWorld).transpose();
     if (!salon) return;
@@ -372,7 +373,8 @@ export class Sahne {
     // en yakın olan kazanır; gezegene küçük bir öncelik
     const dene = (h, v, esik, once = 0) => { const a = v.angleTo(yon) / D; if (a < esik && a - once < puan) { puan = a - once; en = h; } };
     const v = new THREE.Vector3();
-    if (!ortak.uUzay.value) for (const c of this.cisimler.values()) dene(c, v.copy(c.kap.position).applyQuaternion(this.kok.quaternion).normalize(), 3.5, 0.4);
+    if (!ortak.uUzay.value) for (const c of this.cisimler.values()) if (!this.gizli?.has(c.gid)) dene(c, v.copy(c.kap.position).applyQuaternion(this.kok.quaternion).normalize(), 3.5, 0.4);
+    if (this.gunduz) return en;   // tutulmanın aydınlık bölümünde yıldız seçilmez (zaman.js)
     const mw = this.yildizG.matrixWorld;
     for (const y of this.adli) dene(y, v.copy(y.j).transformDirection(mw), y.s[2] < 1.6 ? 2.2 : 1.4);
     if (en) return en;
