@@ -1,6 +1,7 @@
 // Gözlükte rahatlık ve güven: sıçramalar kısa karartmayla olur (uçarken kenar kararması yok, kullanıcı istemedi), başladığın yerden
 // uzaklaşırsan gerçek odan görünür. Bir de elindeki kumandalar ve tuş kartları (uzayda gerçek ellerini göremezsin).
 import * as THREE from 'three';
+import { keskin } from './netlik.js';
 const YT = 'system-ui, "Segoe UI", Roboto, sans-serif';
 export class Konfor {
   constructor(sahne) {
@@ -59,7 +60,7 @@ export class ElGorunumu {
     e.g.add(k); this.k.visible = false;
     this.el = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), m('#9fb4d8'), 25); this.el.renderOrder = 34; this.el.frustumCulled = false; this.el.visible = false; sahne.add(this.el);
     const c = document.createElement('canvas'); c.width = 640; c.height = 460; this.x = c.getContext('2d'); this.t = new THREE.CanvasTexture(c); this.t.colorSpace = THREE.SRGBColorSpace; this.t.anisotropy = 8;
-    this.kart = new THREE.Mesh(new THREE.PlaneGeometry(0.2, (0.2 * 460) / 640), new THREE.MeshBasicMaterial({ map: this.t, transparent: true, depthTest: false })); this.kart.renderOrder = 35; this.kart.visible = false; sahne.add(this.kart); this.yazi = '';
+    this.kart = new THREE.Mesh(new THREE.PlaneGeometry(0.2, (0.2 * 460) / 640), keskin(new THREE.MeshBasicMaterial({ map: this.t, transparent: true, depthTest: false }))); this.kart.renderOrder = 35; this.kart.visible = false; sahne.add(this.kart); this.yazi = '';
   }
   yaz(satir) {
     const k = JSON.stringify(satir); if (k === this.yazi) return; this.yazi = k; const x = this.x; x.clearRect(0, 0, 640, 460); if (!satir.length) return;

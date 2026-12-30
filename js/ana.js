@@ -7,6 +7,7 @@ import { Sahne, ortak, yazi, UZAK } from './sahne.js';
 import { Saturn } from './saturn.js';
 import { Panel } from './panel.js';
 import { Gezi } from './gezi.js';
+import { Netlik } from './netlik.js';
 import { hikaye, KARSILAMA, anlat, sesAcik, sesAyarla, sus } from './anlatim.js';
 
 const $ = (s) => document.querySelector(s);
@@ -54,7 +55,7 @@ function gokYaziMetni(h) {
   return mesafe ? metin + ` Gördüğün ışık oradan yaklaşık ${mesafe} yıl önce yola çıktı.` : metin;
 }
 function durum() {
-  if (gezi?.gezide) return gezi.durum();
+  if (gezi?.panelde) return gezi.durum();
   const kip = kuzeyKip ? null : secili;
   const t = gok.tarih.toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   let baslik = 'Salonda Gökyüzü', metin = KARSILAMA, alt = `${gok.yer.ad} · ${t}`;
@@ -79,18 +80,22 @@ function durum() {
     { id: 'takim', ad: 'Çizgiler', secili: S.takimMalz.uniforms.uHepsi.value > 0 },
     { id: 'ses', ad: sesAcik() ? 'Sesi kapat' : 'Sesi aç' },
     { id: 'geri', ad: '1 saat geri' }, { id: 'ileri', ad: '1 saat ileri' }, { id: 'simdi', ad: 'Şimdi', secili: hedefKayma === 0 },
+    { id: 'ara', ad: 'Yer, gezegen ara' },
     ...(xrKip ? [{ id: 'kuzey', ad: 'Kuzeyi ayarla' }] : []),
     ...(xrKip === 'immersive-ar' && !tavanBulundu && bakis === 0 ? [{ id: 'alcalt', ad: 'Tavan alçalsın' }, { id: 'yukselt', ad: 'Tavan yükselsin' }] : []),
   ];
-  return { baslik, alt, metin, dugmeler: d };
+  return { baslik, alt, metin, dugmeler: d, kaynak: (xrKip && netlik.yazi()) || undefined };
 }
-const uzaklik = (km) => (km < 1e6 ? `${(Math.round(km / 100) * 100).toLocaleString('tr-TR')} kilometre` : `${Math.round(km / 1e6).toLocaleString('tr-TR')} milyon kilometre`);
+const uzaklik = (km) => (km < 1e6 ? `${(Math.round(km / 100) * 100).toLocaleString('tr-TR')} kilometre` : km < 1e9 ? `${Math.round(km / 1e6)} milyon kilometre` : `${(km / 1e9).toFixed(2).replace(".", ",")} milyar kilometre`);
 let sonYazi = '', araniyor = false;
 function yenile() {
-  const d = durum(), k = JSON.stringify(d) + !!xrKip; $('#pad').hidden = !!xrKip || !gezi?.gezide || gezi.yer === 'foto'; $('#ara').hidden = !araniyor && (!!xrKip || gezi?.yer !== 'dunya'); if (k === sonYazi) return; sonYazi = k;
+  const d = durum(), k = JSON.stringify(d) + !!xrKip; $('#pad').hidden = !!xrKip || !gezi?.gezide || gezi.yer === 'foto'; $('#ara').hidden = !araniyor && (!!xrKip || (gezi?.yer !== 'dunya' && gezi?.menu !== 'arama')); $('#oneri').hidden = !!xrKip || gezi?.menu !== 'arama'; if (k === sonYazi) return; sonYazi = k;
   if (xrKip) { panel.goster(d); return; }
   const p = $('#panel'); p.hidden = false;
   p.querySelector('h2').textContent = d.baslik; p.querySelector('small').textContent = d.alt; p.querySelector('p').textContent = d.metin; const fo = $('#foto'); if (fo.dataset.u !== (d.foto ?? '')) { fo.dataset.u = d.foto ?? ''; fo.hidden = true; if (d.foto) fo.src = d.foto; else fo.removeAttribute('src'); } $('#kaynak').textContent = d.kaynak ?? ''; $('#kaynak').hidden = !d.kaynak;
+  // arama önerileri kutunun altında (telefonda klavye alttaki paneli örter), öbür listeler panelde
+  const dizi = (kap, l) => { while (kap.children.length > l.length) kap.lastChild.remove(); l.forEach((b, i) => { let e = kap.children[i]; if (!e) { e = kap.appendChild(document.createElement('button')); e.type = 'button'; for (const t of ['i', 'b', 'small', 'em']) e.appendChild(document.createElement(t)); } const [h, a, s, u] = e.children; h.textContent = b.harf ?? ''; h.hidden = !b.harf; h.style.background = b.renk ?? '#2f7bff'; a.textContent = b.ad; s.textContent = b.alt ?? ''; u.textContent = b.sag ?? ''; e.className = b.secili ? 'secili' : ''; e.onclick = () => bas_(b.id); }); };
+  dizi($('#oneri'), d.klavye ? d.liste : []); dizi($('#liste'), d.klavye ? [] : d.liste ?? []);
   // odak kaybolmasın diye düğmeler yerinde güncellenir
   const kap = $('#dugmeler');
   while (kap.children.length > d.dugmeler.length) kap.lastChild.remove();
@@ -101,7 +106,8 @@ function yenile() {
 }
 
 function bas_(id) {
-  if (gezi.gezide) { gezi.bas_(id); return; }
+  if (gezi.panelde) { gezi.bas_(id); if (gezi.menu !== 'arama') $('#ara input').value = ''; return; }
+  if (id === 'ara') { gezi.aramaAc(); return; }
   if (id === 'uzay' || id === 'dunya') gezi.vazgec(); else if (!gezi.haber.includes('hazırlanıyor')) gezi.haber = '';
   if (id === 'uzay') cik(); else if (id === 'dunya') gezi.dunyayaIn(); else if (id === 'iss') { gezi.istasyona('iss'); }
   else if (id === 'saturn') saturn.hal === 'burada' || saturn.hal === 'geliyor' ? gonder() : cagir();
@@ -122,7 +128,7 @@ function cik() { if (cikis || gezi.gezide) return; cikis = zaman + 2; bakisAyarl
 /** gezi.js kip değiştirince: salona ait şeyler gizlenir ya da geri gelir */
 /** Gözlükte keskinlik: Dünya'da çizilecek şey çok, kare başına süre uzasın (72 Hz) ve kenarlar biraz kabalaşsın; öbür yerlerde her şey tam keskin. */
 function xrAyar(yer) {
-  const s = renderer.xr.getSession(); if (!s) return; const hz = yer === 'dunya' ? 72 : 90; renderer.xr.setFoveation(yer === 'dunya' ? 0.3 : 0);
+  const s = renderer.xr.getSession(); if (!s) return; netlik.yerDegisti(yer); const hz = yer === 'dunya' ? 72 : 90; renderer.xr.setFoveation(yer === 'dunya' ? 0.3 : 0);
   if (s.supportedFrameRates?.includes(hz) && s.frameRate !== hz) s.updateTargetFrameRate(hz).catch(() => {});
 }
 function kipDegisti(yer) {
@@ -383,7 +389,7 @@ function kareCiz(ms, kare) {
   const dt = Math.min(0.05, (ms - once) / 1000 || 0); once = ms; zaman += dt;
   if (!S) return;
   const xr = renderer.xr.isPresenting;
-  if (xr) renderer.xr.updateCamera(kamera);
+  if (xr) { netlik.adim(kare, ms, !!gezi?.mesgul); renderer.xr.updateCamera(kamera); }
   kamera.updateMatrixWorld(true);
   bas.setFromMatrixPosition(kamera.matrixWorld); basYon.set(0, 0, -1).transformDirection(kamera.matrixWorld);
   if (xr && !basla && bas.lengthSq() > 0.01 && gezi.gezide) { basla = true; gezi.yenidenOrtala(); panelYerlestir(); }
@@ -423,7 +429,7 @@ function bakUygula() { kamera.rotation.set(pitch, yaw, 0, 'YXZ'); }
 const isin = (e) => { const p = new THREE.Vector3((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, 0.5).unproject(kamera); return p.sub(kamera.position).normalize(); };
 const tuval = renderer.domElement;
 tuval.addEventListener('pointerdown', (e) => {
-  $('#etiket').hidden = true; tuval.setPointerCapture(e.pointerId); parmak.set(e.pointerId, [e.clientX, e.clientY]); if (parmak.size === 1) suruk = 0;
+  $('#etiket').hidden = $('#google').hidden = true; tuval.setPointerCapture(e.pointerId); parmak.set(e.pointerId, [e.clientX, e.clientY]); if (parmak.size === 1) suruk = 0;
   satTut = saturn.hal === 'burada' && isinUzak(kamera.position, isin(e)) < saturn.scale.x * 1.8;
 });
 tuval.addEventListener('pointermove', (e) => {
@@ -473,11 +479,17 @@ addEventListener('blur', () => { if (gezi) gezi.pad = {}; });
 /** Yer arama: gözlükte tarayıcının sistem klavyesi, değilse sayfadaki kutu */
 function araAc() {
   const k = $('#ara input');
-  if (xrKip && !renderer.xr.getSession()?.isSystemKeyboardSupported) { gezi.haber = 'Bu gözlükte klavye açılamadı. "Yerler" ya da "81 il" listesinden seç.'; return; }
+  if (xrKip && !renderer.xr.getSession()?.isSystemKeyboardSupported) { gezi.ar.hal = 'Sistem klavyesi açılamadı; paneldeki tuşlarla yaz.'; return; }
   // gözlükte de form açık kalmalı: gizlenirse odak ve klavye kapanır
-  araniyor = true; $('#ara').hidden = false; k.value = ''; k.focus();
+  araniyor = true; $('#ara').hidden = false; k.value = xrKip ? gezi.ar.yazi : ''; k.focus();
 }
+/** Rotayı Google Haritalar'da açar (o anki trafik orada). Gözlükte önce gezintiden çıkılır: yeni sekme ancak sayfadayken açılır, bağlantı ekranda bekler. */
+function googleAc(u, yazi = 'Rotanı Google Haritalar\'da aç: şu anki trafikle süre') {
+  const a = $('#google'); a.href = u; a.textContent = yazi; a.hidden = !xrKip; if (!xrKip) { window.open(u, '_blank', 'noopener'); return; } renderer.xr.getSession()?.end();
+}
+$('#google').addEventListener('click', () => { $('#google').hidden = true; });
 $('#ara').addEventListener('submit', (e) => { e.preventDefault(); const k = $('#ara input'); if (k.value) gezi.ara(k.value); k.value = ''; k.blur(); });
+$('#ara input').addEventListener('input', (e) => { if (gezi.menu !== 'arama') { if (!e.target.value) return; gezi.ar = null; gezi.aramaBasla(); } gezi.aramaYaz(e.target.value); });
 $('#ara input').addEventListener('blur', () => { const k = $('#ara input'); araniyor = false; if (xrKip) $('#ara').hidden = true; if (xrKip && k.value) { gezi.ara(k.value); k.value = ''; } });
 
 // ---- gözlük oturumu
@@ -488,12 +500,12 @@ async function xrBul() {
     const b = $('#gir'); b.hidden = false; b.onclick = () => gir(k); return;
   }
 }
-let gezi = null, kuzeyLazim = false;
+let gezi = null, kuzeyLazim = false; const netlik = new Netlik(renderer.xr);
 async function gir(kip) {
   const b = $('#gir'); b.disabled = true;
   try {
     const s = await navigator.xr.requestSession(kip, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'plane-detection', 'layers'] });
-    renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFramebufferScaleFactor(1.3);   // 1.2-1.25: Quest 3 ekranının kendi çözünürlüğü; biraz üstü ince yazıyı ve çizgiyi düzeltir
+    renderer.xr.setReferenceSpaceType('local-floor'); netlik.hazirla();
     gezi.bitir(); cikis = 0; xrKip = kip; oda.visible = kip === 'immersive-vr'; basla = karsilandi = false; tavanBulundu = false; bakisAyarla(0);
     ortak.uAcik.value = ortak.uOda.value = ortak.uYaricap.value = hedefYaricap = 0; ortak.uMerkez.value.set(0, 2.6, 0);
     secili = null; S.takimMalz.uniforms.uSecili.value = -1; saturn.hal = 'yok'; saturn.visible = false; etiket.visible = false;
@@ -504,7 +516,7 @@ async function gir(kip) {
       saturn.hal = 'yok'; saturn.visible = false; kamera.position.set(0, 1.6, 0.6); kamera.scale.set(1, 1, 1); kamera.fov = 70;
       ortak.uMerkez.value.set(0, 2.6, -0.5); hedefYaricap = 1.5; bakisAyarla(0); bakUygula(); setTimeout(boyutla, 0); $('#ust').hidden = false; yenile();
     });
-    $('#panel').hidden = true;
+    $('#panel').hidden = $('#google').hidden = true;
     await renderer.xr.setSession(s);
     xrAyar('salon');
     // görünüm yeniden ortalanınca (Meta düğmesine uzun basış) eski yerler ve kuzey geçersizdir: yeniden kur, kuzeyi iste
@@ -528,7 +540,7 @@ async function kur() {
   try {
     await gok.yukle(); gok.hesapla();
     S = new Sahne(gok); sahne3.add(S.kok, S.oda);
-    gezi = new Gezi({ sahne3, kamera, renderer, gok, eller, bas, basYon, anlat, sus, yenile, titret, sesAcik, yazi: gokYaziMetni, uzaklik, araAc, kipDegisti, sesDegis: () => sesAyarla(!sesAcik()), saturnVar: () => saturn.hal === 'burada',
+    setTimeout(() => S.samanyolu8(renderer), 9000); gezi = new Gezi({ sahne: S, sahne3, kamera, renderer, gok, eller, bas, basYon, anlat, sus, yenile, titret, sesAcik, yazi: gokYaziMetni, uzaklik, araAc, googleAc, kipDegisti, bak: (p) => { if (!xrKip) { yaw = 0; pitch = p; bakUygula(); kamera.updateMatrixWorld(true); basYon.set(0, 0, -1).applyQuaternion(kamera.quaternion); } }, sesDegis: () => sesAyarla(!sesAcik()), saturnVar: () => saturn.hal === 'burada',
       get S() { return S; }, get xr() { return renderer.xr.isPresenting; }, get ar() { return xrKip === 'immersive-ar'; } });
     ortak.uMerkez.value.set(0, 2.6, -0.5); hedefYaricap = 1.5;
     kuzey = 0; yaw = 0; bakUygula(); boyutla();
@@ -536,7 +548,7 @@ async function kur() {
     yenile(); renderer.setAnimationLoop(kareCiz); await xrBul();
   } catch (e) { console.error(e); $('#hata').textContent = 'Açılamadı: ' + e.message; }
 }
-if (new URLSearchParams(location.search).has('dene')) window.__sg = { get gezi() { return gezi; }, yol, gok, saturn, panel, ortak, kamera, eller, renderer, bas_, sec, get S() { return S; }, get bas() { return bas; }, bak(y, p) { yaw = y; pitch = p; bakUygula(); }, get kuzey() { return kuzey; }, set kuzey(k) { kuzey = k; } };
+if (new URLSearchParams(location.search).has('dene')) window.__sg = { get gezi() { return gezi; }, netlik, yol, gok, saturn, panel, ortak, kamera, eller, renderer, bas_, sec, get S() { return S; }, get bas() { return bas; }, bak(y, p) { yaw = y; pitch = p; bakUygula(); }, get kuzey() { return kuzey; }, set kuzey(k) { kuzey = k; } };
 kur();
 // yerel denemede eski dosya gelmesin diye yalnız yayında
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -4,6 +4,7 @@
 // hesaplandığından delik gerçekten tavan yüksekliğinde durur; yürüyünce kenarından başka yıldızlar görünür.
 import * as THREE from 'three';
 import { GEZEGENLER, birim } from './gok.js';
+import { KUM } from './netlik.js';
 
 export const UZAK = 60;   // gök kubbenin yarıçapı (m); hep başın çevresinde, yani sonsuzda gibi
 const D = Math.PI / 180;
@@ -14,6 +15,7 @@ export const ortak = {
   uAcik: { value: 0 },    // 0 tavan deliği, 1 ufka kadar bütün gök
   uOda: { value: 0 },     // 0 oda görünür, 1 oda tamamen kaybolur (yer de kararır)
   uUzay: { value: 0 },   // 1 uzay/yeryüzü kipi: ufuk ve tavan yok, yıldızlar her yönde
+  uDerin: { value: 0 },  // 1 gezegenler arasında: gözle görülmeyen sönük yıldızlar da çizilir
   uZaman: { value: 0 },
   uNokta: { value: 900 }, // 1 radyanın piksel karşılığı
 };
@@ -108,7 +110,7 @@ export function gokYazisi(metin, derece, ayar) {
       vec3 u=abs(n.y)>.995?vec3(0.,0.,-1.):vec3(0.,1.,0.); vec3 s=normalize(cross(n,u)); vec3 y=cross(s,n);
       p+=s*position.x*uBoy.x+y*position.y*uBoy.y; vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
     fragmentShader: `${DELIK} uniform sampler2D uDoku; uniform float uSaydam; varying vec2 vUv; varying vec3 vP;
-      void main(){ vec4 c=texture2D(uDoku,vUv); c.a*=uSaydam*delik(cameraPosition,normalize(vP-cameraPosition)); if(c.a<.01)discard; gl_FragColor=c; }`,
+      void main(){ vec4 c=texture2D(uDoku,vUv,-.5); c.a*=uSaydam*delik(cameraPosition,normalize(vP-cameraPosition)); if(c.a<.01)discard; gl_FragColor=c; }`,
   });
   const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
   o.frustumCulled = false; o.renderOrder = 8;
@@ -129,9 +131,9 @@ export class Sahne {
   kurKubbe() {
     const m = malz({
       side: THREE.BackSide,
-      uniforms: { uSaman: { value: samanyoluDokusu(this.gok.samanyolu) }, uGercekS: { value: null }, uGs: { value: 0 }, uTers: { value: new THREE.Matrix3() } },
+      uniforms: { uSaman: { value: samanyoluDokusu(this.gok.samanyolu) }, uGercekS: { value: null }, uGs: { value: 0 }, uS8: { value: null }, uS8k: { value: 0 }, uTers: { value: new THREE.Matrix3() } },
       vertexShader: `varying vec3 vP; void main(){ vec4 p=modelMatrix*vec4(position,1.); vP=p.xyz; gl_Position=projectionMatrix*viewMatrix*p; }`,
-      fragmentShader: `${DELIK} uniform sampler2D uSaman,uGercekS; uniform float uGs; uniform mat3 uTers; varying vec3 vP;
+      fragmentShader: `${DELIK} uniform sampler2D uSaman,uGercekS,uS8; uniform float uGs,uS8k; uniform mat3 uTers; varying vec3 vP;
         void main(){
           vec3 d=normalize(vP-cameraPosition); float a=delik(cameraPosition,d);
           vec3 yer=vec3(.012,.014,.02)*smoothstep(-1.,0.,d.y);
@@ -140,34 +142,68 @@ export class Sahne {
           vec3 j=uTers*d; float ra=atan(j.y,j.x)/6.2831853; 
           vec2 u=vec2(ra,.5+asin(clamp(j.z,-1.,1.))/3.14159265);
           // uGs: gerçek Samanyolu görüntüsü (NASA) geldiyse çizim yerine o; sağ açıklık sola doğru artar, orta 0 saat
-          vec3 s=uGs<.5?textureLod(uSaman,u,0.).rgb:sqrt(max(textureLod(uGercekS,vec2(.5-ra,u.y),0.).rgb,0.))*(uUzay>.5?1.:.86);
+          vec2 w=vec2(.5-ra,u.y); vec3 k=max(textureLod(uGercekS,w,0.).rgb,0.);
+          // uS8k: renk 2048'lik görüntüden, ayrıntı 8192 x 4096 parlaklıktan (karekökü saklı)
+          if(uS8k>0.){ float l=textureLod(uS8,w,0.).r; k*=mix(1.,min(l*l/max(dot(k,vec3(.3333)),.006),4.),uS8k); }
+          vec3 s=uGs<.5?textureLod(uSaman,u,0.).rgb:sqrt(k)*(uUzay>.5?1.:.86);
           vec3 g=mix(vec3(.060,.085,.165),vec3(.018,.028,.070),smoothstep(0.,.7,d.y))+s*s*vec3(.78,.80,.90);
-          if(uUzay>.5) gl_FragColor=vec4(vec3(.006,.008,.018)+s*s*vec3(.95,.97,1.08),1.);
+          g+=${KUM}; if(uUzay>.5) gl_FragColor=vec4(vec3(.006,.008,.018)+s*s*vec3(.95,.97,1.08)+${KUM},1.);
           else gl_FragColor=vec4(d.y>0.?g:mix(g,yer,smoothstep(0.,-.02,d.y)),a);
         }`,
     });
     this.kubbe = new THREE.Mesh(new THREE.SphereGeometry(UZAK * 1.2, 48, 32), m);
-    new THREE.TextureLoader().loadAsync('gezegen/samanyolu.webp').then((t) => { t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; m.uniforms.uGercekS.value = t; m.uniforms.uGs.value = 1; }, () => {});
+    this.kucukSaman().catch(() => {});
     this.kubbe.renderOrder = 0; this.kubbe.frustumCulled = false;
     this.kok.add(this.kubbe);
   }
 
+  /** Samanyolu'nun küçük, renkli görüntüsü; inmediyse sonraki çağrıda yeniden istenir */
+  kucukSaman() { return (this.samanSoz ??= new THREE.TextureLoader().loadAsync('gezegen/samanyolu.webp').then((t) => { const u = this.kubbe.material.uniforms; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; u.uGercekS.value = t; u.uGs.value = 1; }, () => { this.samanSoz = null; throw new Error('samanyolu.webp inmedi'); })); }
+  /** Samanyolu'nun 8192 x 4096 parlaklığı: dört şerit, arada soluklanarak (kare takılmasın). Sıkıştırılmaz: karanlık gökte kare kare iz bırakır. */
+  async samanyolu8(renderer) {
+    if (this.s8 || renderer.capabilities.maxTextureSize < 8192) return; const no = (this.s8 = this.s8no = (this.s8no ?? 0) + 1); this.yukleniyor = (this.yukleniyor ?? 0) + 1; let t;
+    try {
+      await this.kucukSaman(); if (no !== this.s8) return;
+      t = new THREE.DataTexture(null, 8192, 4096, THREE.RedFormat); const u = this.kubbe.material.uniforms; t.source.dataReady = false; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; let hazir = false;
+      for (let i = 0; i < 4; i++) {
+        const c = await fetch(`gezegen/samanyolu-8k/${i}.webp`); if (!c.ok) throw new Error('samanyolu ' + c.status);
+        const b = await createImageBitmap(await c.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none' }), p = new THREE.Texture(b); p.flipY = false; p.format = THREE.RedFormat; p.generateMipmaps = false; p.minFilter = THREE.LinearFilter;
+        if (no !== this.s8) { b.close(); t.dispose(); return; } if (!hazir) { renderer.initTexture(t); hazir = true; } renderer.copyTextureToTexture(p, t, null, new THREE.Vector2(0, (3 - i) * 1024)); p.dispose(); b.close(); await new Promise((r) => setTimeout(r, 250)); if (no !== this.s8) { t.dispose(); return; }
+      }
+      u.uS8.value = t; u.uS8k.value = 0.01;
+    } catch (e) { t?.dispose(); console.warn('8K Samanyolu', e.message); setTimeout(() => { if (no === this.s8) this.s8 = 0; }, 30000); } finally { this.yukleniyor--; }
+  }
+  /** ekran kartının belleği sıfırlandı: 8K parlaklık yeniden iner, o ana kadar küçüğü görünür */
+  tazele(renderer) { const u = this.kubbe.material.uniforms, vardi = this.s8; u.uS8k.value = 0; u.uS8.value?.dispose(); u.uS8.value = null; this.s8 = 0; if (vardi) this.samanyolu8(renderer); }
+  /** 6,5-8,2 kadir arası yıldızlar (HYG): yalnız uzayda; ilk çıkışta iner. */
+  async sonukYildiz() {
+    if (this.sonuk !== undefined) return; this.sonuk = null;
+    try {
+      const c = await fetch('veri/sonuk.bin'); if (!c.ok) throw new Error('' + c.status); const b = await c.arrayBuffer(), n = b.byteLength / 6, ra = new Uint16Array(b, 0, n), de = new Int16Array(b, n * 2, n), m = new Uint8Array(b, n * 4, n), ci = new Uint8Array(b, n * 5, n);
+      this.sonuk = this.noktalar(n, (i) => [ra[i] / 65535 * 360, de[i] / 32767 * 90, 6 + m[i] / 100, ci[i] / 100 - 0.4]); this.sonuk.visible = false;
+    } catch (e) { this.sonuk = undefined; console.warn('sönük yıldızlar', e.message); }
+  }
   kurYildiz() {
-    const Y = this.gok.yildiz, n = Y.length, p = new Float32Array(n * 3), r = new Float32Array(n * 3), k = new Float32Array(n);
-    const c = new THREE.Color();
-    Y.forEach((s, i) => {
+    const Y = this.gok.yildiz; this.noktalar(Y.length, (i) => Y[i]);
+    this.adli = Y.map((s, i) => ({ s, i })).filter((q) => q.s[7] && q.s[2] < 3.2)
+      .map(({ s }) => ({ tur: 'yildiz', id: 'y:' + s[8], ad: s[7], j: birim(s[0], s[1]), s }));
+  }
+  noktalar(n, al) {
+    const p = new Float32Array(n * 3), r = new Float32Array(n * 3), k = new Float32Array(n), c = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      const s = al(i);
       birim(s[0], s[1]).multiplyScalar(UZAK).toArray(p, i * 3);
       // B-V renginden yaklaşık renk
       const bv = THREE.MathUtils.clamp(s[3] ?? 0.5, -0.3, 1.9);
       if (bv < 0.4) c.setRGB(0.68 + (bv + 0.3) * 0.45, 0.80 + (bv + 0.3) * 0.28, 1);
       else c.setRGB(1, 1 - (bv - 0.4) * 0.27, 1 - (bv - 0.4) * 0.48);
       c.toArray(r, i * 3); k[i] = s[2];
-    });
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     g.setAttribute('renk', new THREE.BufferAttribute(r, 3));
     g.setAttribute('kadir', new THREE.BufferAttribute(k, 1));
-    const m = malz({
+    const m = this.noktaMalz ??= malz({
       blending: THREE.AdditiveBlending,
       vertexShader: `${DELIK} uniform float uNokta,uZaman; attribute vec3 renk; attribute float kadir; varying vec3 vR; varying float vA;
         void main(){ vec4 p=modelMatrix*vec4(position,1.); vec3 d=normalize(p.xyz-cameraPosition);
@@ -175,16 +211,14 @@ export class Sahne {
           float px=b*uNokta; float en=max(px,3.);
           // ufka yakın yıldızlar daha çok kırpışır
           float kirp=uUzay>.5?1.:1.-.28*(1.-smoothstep(.1,.7,d.y))*(.5+.5*sin(uZaman*(5.+fract(position.x*7.)*6.)+position.y*40.));
-          vA=delik(cameraPosition,d)*clamp(.42+.80*pow(isik,.36),0.,1.)*min(1.,.45+.75*px*px/(en*en))*kirp*max(uUzay,smoothstep(0.,.12,d.y));
+          vA=delik(cameraPosition,d)*clamp(.42+.80*pow(isik,.36),0.,1.)*exp(-.75*max(kadir-6.3,0.))*min(1.,.45+.75*px*px/(en*en))*kirp*max(uUzay,smoothstep(0.,.12,d.y));
           vR=renk; gl_PointSize=en; gl_Position=projectionMatrix*viewMatrix*p; if(vA<.004) gl_Position=vec4(2.,2.,2.,1.); }`,
       fragmentShader: `varying vec3 vR; varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.;
           float a=exp(-r*r*6.)*1.3+exp(-r*r*40.); a*=1.-smoothstep(.8,1.,r); vec3 c=mix(vR,vec3(1.),exp(-r*r*26.)*.7);
           gl_FragColor=vec4(c,min(a,1.)*vA); }`,
     });
     const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 2;
-    this.yildizG.add(o);
-    this.adli = Y.map((s, i) => ({ s, i })).filter((q) => q.s[7] && q.s[2] < 3.2)
-      .map(({ s }) => ({ tur: 'yildiz', id: 'y:' + s[8], ad: s[7], j: birim(s[0], s[1]), s }));
+    this.yildizG.add(o); return o;
   }
 
   kurTakim() {
@@ -304,7 +338,8 @@ export class Sahne {
     const salon = !uzayMatris;
     this.kok.position.copy(bas); this.kok.rotation.y = salon ? kuzey : 0;
     this.yildizG.matrix.copy(uzayMatris ?? this.gok.matris);
-    this.oda.visible = salon;
+    this.oda.visible = salon; if (this.sonuk) this.sonuk.visible = ortak.uDerin.value > 0;
+    const s8 = this.kubbe.material.uniforms.uS8k; if (s8.value > 0 && s8.value < 1) s8.value = Math.min(1, s8.value + 0.02);
     for (const y of this.yonler) y.visible = salon;
     for (const c of this.cisimler.values()) c.kap.visible = salon;
     this.kok.updateMatrixWorld(true);

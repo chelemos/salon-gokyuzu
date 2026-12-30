@@ -2,6 +2,7 @@
 // Eksenler (ECEF, three.js düzeni): x = (0°,0°), y = kuzey kutbu, z = -(0°, 90° doğu). Uzunluklar metre.
 import { ShapeUtils, Vector2 } from '../lib/three.core.js';
 import { kademeler } from './sikistir.js';
+import { PMTiles } from './pmtiles.js';
 const R = 6371000, D = Math.PI / 180, G = 32;
 const UYDU = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`;
 // yakın görüntü: Esri World Imagery, kentlerde 0,3-0,5 m (12. basamaktan sonra; altı Sentinel-2). blankTile=false: olmayan karo boş resim yerine 404 verir
@@ -9,6 +10,8 @@ const ESRI = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Image
 // iki resmî adres: tarayıcı adres başına en çok altı bağlantı açıyor, karo hep aynı adresten istenir ki önbellek çalışsın
 const YAKIN = (z, x, y) => `${(x + y) & 1 ? ESRI : ESRI.replace('services.', 'server.')}/tile/${z}/${y}/${x}?blankTile=false`;
 let bicim = 'ham', esriAra = 0, esriHata = 0;   // esriAra: kaynak yanıt vermiyorsa bu ana kadar Sentinel-2 kullanılır
+// Mapterhorn (Copernicus GLO-30 ve ülkelerin kendi ölçümleri): Türkiye'de Terrain Tiles'tan daha ayrıntılı; o yanıt vermezse eskisi
+const ARAZI2 = (z, x, y) => `https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`;
 const ARAZI = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 
 class Bellek {
@@ -21,29 +24,40 @@ class Bellek {
   }
 }
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
-async function getir(u) {
+/** ms: bu kadar beklenir (bağlantı askıda kalırsa öbür karolar tıkanmasın); kez: kaç kez daha denenir */
+async function getir(u, ms = 30000, kez = 2) {
   for (let i = 0; ; i++) {
-    let c = null; try { c = await fetch(u); } catch (e) { if (i > 1) throw e; }
+    let c = null; try { c = await fetch(u, { signal: AbortSignal.timeout(ms) }); } catch (e) { if (i >= kez) throw e; }
     if (c?.ok) return c; if (c && c.status < 500 && c.status !== 429) throw new Error('karo ' + c.status);
-    if (i > 1) throw new Error('karo ' + c?.status); await bekle(c?.status === 429 ? Math.min(20000, (+c.headers.get('retry-after') || 5) * 1000) : 500 * 3 ** i);
+    if (i >= kez) throw new Error('karo ' + c?.status); await bekle(c?.status === 429 ? Math.min(20000, (+c.headers.get('retry-after') || 5) * 1000) : 500 * 3 ** i);
   }
 }
-const resim = async (u) => createImageBitmap(await (await getir(u)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-const araziB = new Bellek(70), uyduB = new Bellek(24), vekB = new Bellek(10), varB = new Bellek(300);
+const resim = async (u, ms, kez) => createImageBitmap(await (await getir(u, ms, kez)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+const araziB = new Bellek(28), uyduB = new Bellek(24), vekB = new Bellek(10), varB = new Bellek(300);
 const arazi = (z, x, y) => araziB.al(`${z}/${x}/${y}`, async () => {
-  const b = await resim(ARAZI(z, x, y)), c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(b, 0, 0); b.close(); const p = g.getImageData(0, 0, 256, 256).data, f = new Float32Array(65536);
-  for (let i = 0; i < 65536; i++) f[i] = Math.max(0, p[i * 4] * 256 + p[i * 4 + 1] + p[i * 4 + 2] / 256 - 32768);   // deniz dibi değil, deniz yüzeyi
-  return f;
+  const b = await (Date.now() > arazi2Kapali ? resim(ARAZI2(z, x, y), 8000, 0).then((r) => { arazi2Hata = 0; return r; }, (e) => { if (!/karo 404/.test(e.message) && ++arazi2Hata > 2) { arazi2Hata = 0; arazi2Kapali = Date.now() + 120e3; } return resim(ARAZI(z, x, y)); }) : resim(ARAZI(z, x, y)));
+  const B = b.width, g = new OffscreenCanvas(B, B).getContext('2d', { willReadFrequently: true });
+  g.drawImage(b, 0, 0); b.close(); const p = g.getImageData(0, 0, B, B).data, f = new Float32Array(B * B);
+  for (let i = 0; i < B * B; i++) f[i] = Math.max(0, p[i * 4] * 256 + p[i * 4 + 1] + p[i * 4 + 2] / 256 - 32768);   // deniz dibi değil, deniz yüzeyi
+  if (B === 512 && z > 10) kentDuzle(f, B, (2 * Math.PI * R * Math.cos(enlem(y + 0.5, 2 ** z))) / 2 ** z / B); return { f, B };
 });
+let arazi2Kapali = 0, arazi2Hata = 0;   // art arda üç kez yanıt vermezse iki dakika sorulmaz
+/** GLO-30 yüzey ölçümüdür: kentte binalar yeri kabartır. Eğimin az olduğu yerde küçük kabarıklıklar alınır; yamaç ve vadilere, bir de komşu karoyla birleşme yerine dokunulmaz. */
+function kentDuzle(f, B, mp) {
+  const r = Math.max(1, Math.round(44 / mp)); let a = f, b = new Float32Array(B * B);
+  const gec = (enk, yatay) => { const s = yatay ? 1 : B, t = yatay ? B : 1; for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { let v = a[j * t + i * s]; for (let k = Math.max(0, i - r); k <= Math.min(B - 1, i + r); k++) { const q = a[j * t + k * s]; if (enk ? q < v : q > v) v = q; } b[j * t + i * s] = v; } if (a === f) { a = b; b = new Float32Array(B * B); } else [a, b] = [b, a]; };
+  gec(true, true); gec(true, false); gec(false, true); gec(false, false);
+  for (let n = 0; n < 4; n++) { const yatay = n % 2 === 0, s = yatay ? 1 : B, t = yatay ? B : 1; for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const o = j * t + i * s; b[o] = (a[j * t + Math.max(0, i - 1) * s] + 2 * a[o] + a[j * t + Math.min(B - 1, i + 1) * s]) / 4; } [a, b] = [b, a]; }
+  for (let j = 0; j < B; j++) for (let i = 0; i < B; i++) { const o = j * B + i; if (f[o] <= 0) continue; const e = Math.hypot(a[j * B + Math.min(B - 1, i + 2)] - a[j * B + Math.max(0, i - 2)], a[Math.min(B - 1, j + 2) * B + i] - a[Math.max(0, j - 2) * B + i]) / (4 * mp), q = Math.min(1, Math.max(0, (e - 0.05) / 0.1)), w = (1 - q * q * (3 - 2 * q)) * Math.min(1, i / 8, j / 8, (B - 1 - i) / 8, (B - 1 - j) / 8); if (f[o] - a[o] < 25) f[o] += (a[o] - f[o]) * w; }
+}
 const uydu = (z, x, y) => uyduB.al(`${z}/${x}/${y}`, () => resim(UYDU(z, x, y)));
 /** karo içi (0-1) konumda yükseklik; karo z'nin arazisi en çok 3 basamak yukarıdan alınır */
 async function yukseklik(z, x, y) {
-  const a = Math.max(0, Math.min(13, z - 3)), k = 2 ** (z - a), f = await arazi(a, Math.floor(x / k), Math.floor(y / k)), sx = x % k, sy = y % k;
+  const a = Math.max(0, Math.min(12, z - 4)), k = 2 ** (z - a), { f, B } = await arazi(a, Math.floor(x / k), Math.floor(y / k)), sx = x % k, sy = y % k, son = B - 1.001;
   return (u, v) => {
-    const px = Math.min(254.999, Math.max(0, ((sx + u) / k) * 256 - 0.5)), py = Math.min(254.999, Math.max(0, ((sy + v) / k) * 256 - 0.5));
-    const i = px | 0, j = py | 0, s = px - i, t = py - j, q = j * 256 + i;
-    return (f[q] * (1 - s) + f[q + 1] * s) * (1 - t) + (f[q + 256] * (1 - s) + f[q + 257] * s) * t;
+    const px = Math.min(son, Math.max(0, ((sx + u) / k) * B - 0.5)), py = Math.min(son, Math.max(0, ((sy + v) / k) * B - 0.5));
+    const i = px | 0, j = py | 0, s = px - i, t = py - j, q = j * B + i;
+    return (f[q] * (1 - s) + f[q + 1] * s) * (1 - t) + (f[q + B] * (1 - s) + f[q + B + 1] * s) * t;
   };
 }
 // yalnız gerçekten olmayan karo deniz düzeyi sayılır; kopan bağlantı hata verir ki karo sonra yeniden istensin
@@ -122,6 +136,11 @@ async function cati({ x, y, d }) {
   const n = 2 ** (d - 14); if (!yakinAcik()) throw new Error('kapalı'); const p = await yakin(d, x * n, y * n, n), mips = kademeler(p, 256 * n, 256 * n, bicim);
   return [{ mips }, mips.map((m) => m.data.buffer)];
 }
+/** Yakındaki çatılar için keskin parça: z basamağından 8 x 8 karo (2048 px), kullanıcının çevresi */
+async function catiYakin({ z, x, y }) {
+  if (!yakinAcik()) throw new Error('kapalı'); for (const [i, j] of [[0, 0], [6, 0], [0, 6], [6, 6]]) if (!(await yakinVar(z, x + i, y + j))) throw new Error('yok');
+  const p = await yakin(z, x, y, 8), mips = kademeler(p, 2048, 2048, bicim); return [{ mips }, mips.map((m) => m.data.buffer)];
+}
 async function yakinDoku(z, x, y) {
   // yakın görüntü kaynağı yanıt vermezse, 14'ten derin karolar: uydu görüntüsü büyütülür, üstüne OpenStreetMap yolları ve suları çizilir
   const k = 2 ** (z - 15), B = 512, c = new OffscreenCanvas(B, B), g = c.getContext('2d', { willReadFrequently: true }), b = await uydu(15, Math.floor(x / k), Math.floor(y / k));
@@ -173,8 +192,15 @@ function kirp(r) {
 /** neredeyse düz giden ara köşeleri atar */
 const koseler = (r) => r.filter((q, i) => { const a = r[(i + r.length - 1) % r.length], b = r[(i + 1) % r.length], x1 = q[0] - a[0], y1 = q[1] - a[1], x2 = b[0] - q[0], y2 = b[1] - q[1]; return Math.abs(x1 * y2 - y1 * x2) > 0.2 * Math.hypot(x1, y1) * Math.hypot(x2, y2); });
 const DUVAR = [[214, 203, 186], [226, 221, 211], [203, 184, 160], [190, 186, 180], [219, 196, 170], [232, 226, 208], [178, 160, 146], [206, 210, 212]];
-async function bina({ x, y }) {
-  const z = 14, n = 2 ** z, ver = await vektor(z, x, y), h = await yukseklik(16, x * 4, y * 4).catch(yok);
+// Overture Maps: OpenStreetMap'te çizilmemiş binaların Microsoft'un uydu görüntüsünden çıkardığı dış hatları (ilçelerde çok fark ediyor: Ayaş 20 -> 1.159). Sürüm adı iki ayda bir değişir, listeden okunur.
+let ov = null, ovKapali = 0; const ovB = new Bellek(12);
+const ovAc = () => (ov ??= fetch('https://stac.overturemaps.org/catalog.json', { signal: AbortSignal.timeout(8000) }).then((c) => c.json()).then(async (j) => { const p = new PMTiles(`https://overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com/tiles/${j.latest}/buildings.pmtiles`); await p.kur(); return p; }));
+const overture = (z, x, y) => (Date.now() < ovKapali ? Promise.resolve(null) : ovB.al(`${z}/${x}/${y}`, async () => { const b = await (await ovAc()).karo(z, x, y); return b && oku(b); }).catch((e) => { console.warn('overture', e.message); ov = null; ovKapali = Date.now() + 120e3; return null; }));
+/** dünyaya girilirken: bina listesinin başlığı önceden okunur */
+const isit = async () => { await ovAc().catch(() => { ov = null; }); return [{}, []]; };
+/** İki aşamada: OpenStreetMap binaları hemen; Overture gecikirse eksik: true döner, dunya.js tam: true ile yeniden ister. */
+async function bina({ x, y, tam }) {
+  const z = 14, n = 2 ** z, ekS = overture(z, x, y), ver = await vektor(z, x, y), ek = await (tam ? ekS : Promise.race([ekS, bekle(250).then(() => undefined)])), h = await yukseklik(16, x * 4, y * 4).catch(yok);
   const c = new OffscreenCanvas(256, 256), g = c.getContext('2d', { willReadFrequently: true });
   await resim(UYDU(14, x, y)).then((b) => { g.drawImage(b, 0, 0); b.close(); }, () => {});
   const px = g.getImageData(0, 0, 256, 256).data, la = enlem(y + 0.5, n), lo = boylam(x + 0.5, n), en = (2 * Math.PI * R * Math.cos(la)) / n;
@@ -185,7 +211,7 @@ async function bina({ x, y }) {
     p.n.push(0); p.r.push(renk[0], renk[1], renk[2], cati); p.d.push(d0, d1); return p.k.length / 3 - 1;
   };
   let ucgen = 0;
-  ver('building', (t, hal, oz) => {
+  const ekle = (t, hal, oz) => {
     if (t !== 3 || ucgen > 260000 || oz.hide_3d) return;   // hide_3d: ayrıntılı parçaları ayrıca gelen yapının dış hattı
     const cok = []; // dış halka + delikleri
     for (const r0 of hal) {
@@ -203,7 +229,7 @@ async function bina({ x, y }) {
       // iki karoya bölünen binanın iki yarısı aynı görünsün diye onda rastgelelik yok
       const t0 = kenarda ? 0.3 : Math.abs(Math.sin(Math.round(cx * 4096) * 12.9898 + Math.round(cy * 4096) * 78.233) * 43758.5453) % 1;
       let yk = oz.render_height ?? 0; const alt = oz.render_min_height ?? 0;
-      if (!yk || (yk === 5 && !alt && !oz.colour)) yk = kenarda ? 7 + t0 * 6 : alan < 45 ? 3.4 : alan < 130 ? 6.5 + t0 * 3 : alan < 1500 ? 9 + t0 * 9 : 9;   // veride yükseklik yoksa taban alanından tahmin
+      if (!yk || (yk === 5 && !alt && !oz.colour)) yk = kenarda ? (oz.ml ? 4 + t0 * 3 : 7 + t0 * 6) : oz.ml ? (alan < 60 ? 3.2 : alan < 140 ? 3.6 + t0 * 3 : alan < 420 ? 5.5 + t0 * 4.5 : 7 + t0 * 3) : alan < 45 ? 3.4 : alan < 130 ? 6.5 + t0 * 3 : alan < 1500 ? 9 + t0 * 9 : 9;   // veride yükseklik yoksa taban alanından tahmin
       const i = (Math.min(255, Math.max(0, cy * 256)) | 0) * 1024 + (Math.min(255, Math.max(0, cx * 256)) | 0) * 4;
       const cati = [0, 1, 2].map((q) => Math.min(235, px[i + q] * 1.15 + 14)); let dv = DUVAR[(t0 * 997) % DUVAR.length | 0].map((q) => q * (0.9 + 0.14 * t0));
       if (oz.colour) { g.fillStyle = '#010203'; g.fillStyle = oz.colour; const s = g.fillStyle; if (s !== '#010203' && s[0] === '#') dv = [1, 3, 5].map((q) => Math.round(50 + parseInt(s.slice(q, q + 2), 16) * 0.78)); }   // siyah, bej gibi adlar da olur
@@ -228,9 +254,11 @@ async function bina({ x, y }) {
       for (const r of hk) for (const q of r) koy(p, q[0], q[1], ust, 0, 0, 1, cati, q[2], q[3]);
       for (const f of ShapeUtils.triangulateShape(ek[0], ek.slice(1))) { p.ix.push(ilk + f[0], ilk + f[1], ilk + f[2]); ucgen++; }
     }
-  });
+  };
+  ver('building', ekle);
+  ek?.('building', (t, hal, oz) => { if (!oz.is_underground && !/openstreetmap/i.test(oz['@geometry_source'] ?? '')) ekle(t, hal, { ml: true, render_height: oz.height ?? (oz.num_floors ? oz.num_floors * 3.1 : 0) }); });
   const akt = [], par = P.filter((p) => p.ix.length).map((p) => { const o = { konum: new Float32Array(p.k), normal: new Int8Array(p.n), renk: new Uint8Array(p.r), duvar: new Float32Array(p.d), ix: new Uint32Array(p.ix) }; for (const k in o) akt.push(o[k].buffer); return o; });
-  return [{ parcalar: par, merkez: nokta(la, lo, R), ucgen }, akt];
+  return [{ parcalar: par, merkez: nokta(la, lo, R), ucgen, eksik: ek === undefined }, akt];
 }
 
 async function adlar({ z, x, y }) {
@@ -268,7 +296,7 @@ async function agac({ x, y }) {
   }
   const O = { konum: new Float32Array(k), renk: new Uint8Array(r), boy: new Float32Array(b) }; return [{ n: b.length / 2, merkez: M, ...O }, [O.konum.buffer, O.renk.buffer, O.boy.buffer]];
 }
-const IS = { karo, bina, adlar, cati, agac };
+const IS = { isit, karo, bina, adlar, cati, catiYakin, agac };
 self.onmessage = async ({ data }) => {
   bicim = data.bicim;
   try { const [s, akt] = await IS[data.is](data); self.postMessage({ no: data.no, ...s }, akt); }

@@ -4,6 +4,10 @@
 import * as THREE from 'three';
 import { birim } from './gok.js';
 import { gokYazisi, UZAK } from './sahne.js';
+import { buyukDoku } from './buyukdoku.js';
+/** Büyük resimlerin gerçek boyutu (araclar/derin_hazirla.py): dosyalar 256'nın ve 512'nin katına siyahla tamamlanmıştır. */
+const BOY = { antenler: [3915, 3885], atbasi: [2704, 2826], derin: [4096, 4096], firildak: [4096, 3202], girdap: [4096, 2843], guneyhalka: [4096, 3815], halka: [3179, 3179], karina: [4096, 2372], kelebek: [3514, 4096], ngc1275: [4096, 3174], ngc602: [3749, 3659], orion: [4096, 4096], sombrero: [4096, 2295], stephan: [4096, 3927], sutunlar: [3927, 4096], tarantula: [3868, 3952], webbderin: [4014, 4096], yengec: [3864, 3864] };
+const BUYUT = [1, 1.6, 2.5];
 const H = 'Hubble', W = 'James Webb';
 export const DERIN = [
   ['orion', 'Avcı Bulutsusu', 83.82, -5.39, H, 'Avcı takımyıldızında, yaklaşık 1.350 ışık yılı uzakta dev bir yıldız doğumevi. Karanlık bir gecede çıplak gözle, Avcı\'nın kılıcında soluk bir leke olarak görülür. İçinde binlerce genç yıldız var.', 'NASA, ESA, M. Robberto (Space Telescope Science Institute/ESA) and the Hubble Space Telescope Orion Treasury Project Team'],
@@ -39,19 +43,25 @@ export class Derin {
       this.kok.add(p, y);
     }
     // seçilince önünde açılan büyük görüntü
-    this.tablo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, uniforms: { uDoku: { value: null }, uA: { value: 0 } },
+    this.tablo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, uniforms: { uDoku: { value: null }, uA: { value: 0 }, uPay: { value: new THREE.Vector2(1, 1) } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: 'uniform sampler2D uDoku; uniform float uA; varying vec2 vUv; void main(){ vec2 k=smoothstep(vec2(0.),vec2(.05),vUv)*smoothstep(vec2(0.),vec2(.05),1.-vUv); gl_FragColor=vec4(texture2D(uDoku,vUv).rgb,k.x*k.y*uA); }' }));
+      fragmentShader: 'uniform sampler2D uDoku; uniform float uA; uniform vec2 uPay; varying vec2 vUv; void main(){ vec2 k=smoothstep(vec2(0.),vec2(.05),vUv)*smoothstep(vec2(0.),vec2(.05),1.-vUv); gl_FragColor=vec4(texture2D(uDoku,vUv*uPay+vec2(0.,1.-uPay.y),-.4).rgb,k.x*k.y*uA); }' }));
     this.tablo.renderOrder = 14; this.tablo.visible = false;
   }
   async doku(ad) { const c = await fetch(`derin/${ad}.webp`); if (!c.ok) throw new Error('görüntü ' + c.status); const t = new THREE.Texture(await createImageBitmap(await c.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none' })); t.flipY = false; t.anisotropy = 8; t.needsUpdate = true; return t; }
   async yukle() { this.u.uDoku.value ??= await this.doku('kucuk'); }
   async goster(d, bas, basYon) {
     this.kapat(); this.acik = d; const t = await this.doku(d.k).catch(() => null); if (!t) return; if (this.acik !== d) { t.dispose(); return; }
-    const o = t.image.width / t.image.height, b = 2.3, m = this.tablo; m.material.uniforms.uDoku.value = t; m.material.uniforms.uA.value = 0; m.scale.set(b * Math.min(1.35, Math.sqrt(o)), (b * Math.min(1.35, Math.sqrt(o))) / o, 1);
+    const o = t.image.width / t.image.height, b = 2.3, m = this.tablo; m.material.uniforms.uDoku.value = t; m.material.uniforms.uA.value = 0; m.material.uniforms.uPay.value.set(1, 1); this.en0 = b * Math.min(1.35, Math.sqrt(o)); this.oran = o; this.boyK = 0; this.boySimdi = 1; m.scale.set(this.en0, this.en0 / o, 1);
     const f = basYon.clone().setY(0); if (f.lengthSq() < 0.01) f.set(0, 0, -1); m.position.copy(bas).addScaledVector(f.normalize(), 2.7); m.position.y += 0.15; m.lookAt(bas); m.visible = true;
+    // büyüğü arkadan gelir; gelmezse küçüğü kalır
+    const [w, h] = BOY[d.k], W = Math.ceil(w / 256) * 256, B = Math.ceil(h / 512) * 512;
+    this.yukleniyor = (this.yukleniyor ?? 0) + 1; buyukDoku(this.renderer, 'derin/' + d.k, B / 512, 4096).finally(() => { this.yukleniyor--; }).then((n) => { if (!n) return; const q = m.material.uniforms; if (this.acik !== d || q.uDoku.value !== t) { n.dispose(); return; } n.wrapS = THREE.ClampToEdgeWrapping; q.uDoku.value = n; q.uPay.value.set(w / W, h / B); t.dispose(); t.image.close?.(); }, (e) => console.warn('büyük görüntü', e.message));
   }
-  kapat() { this.acik = null; const u = this.tablo.material.uniforms; this.tablo.visible = false; if (u.uDoku.value) { u.uDoku.value.dispose(); u.uDoku.value.image.close?.(); u.uDoku.value = null; } }
-  adim(dt) { const u = this.tablo.material.uniforms.uA; u.value = Math.min(1, u.value + dt * 1.6); }
+  /** Üç boy: önünde bir tablo, geniş bir pencere, görüşü dolduran bir duvar. */
+  buyut() { this.boyK = (this.boyK + 1) % BUYUT.length; }
+  get enBuyuk() { return this.boyK === BUYUT.length - 1; }
+  kapat() { this.acik = null; const u = this.tablo.material.uniforms; this.tablo.visible = false; if (u.uDoku.value) { u.uDoku.value.dispose(); u.uDoku.value.image?.close?.(); u.uDoku.value = null; } }
+  adim(dt) { const u = this.tablo.material.uniforms.uA; u.value = Math.min(1, u.value + dt * 1.6); if (this.tablo.visible) { this.boySimdi += (BUYUT[this.boyK] - this.boySimdi) * Math.min(1, dt * 5); const e = this.en0 * this.boySimdi; this.tablo.scale.set(e, e / this.oran, 1); } }
   bul(yon, mw) { let en = null, m = 2.3; const v = new THREE.Vector3(); for (const d of DERIN) { const a = v.copy(d.j).transformDirection(mw).angleTo(yon) * 57.2958; if (a < m) { m = a; en = d; } } return en; }
 }

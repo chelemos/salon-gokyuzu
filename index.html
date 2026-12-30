@@ -23,13 +23,16 @@ button:hover{background:#3a559f}button.secili{background:#8a5a1e}button:focus-vi
 #panel h2{margin:0;font-size:21px;color:#ffe2a8}#panel small{color:#9fb6e8}#panel p{margin:8px 0 12px}#panel #kaynak{margin:10px 0 0;font-size:11.5px;line-height:1.35;color:#8c9fc9}
 #dugmeler{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}#dugmeler button{padding:9px 6px;font-size:14px}
 #panel>p{white-space:pre-line}#foto{float:right;width:42%;max-height:190px;object-fit:cover;border-radius:12px;margin:8px 0 6px 12px}#dugmeler{clear:both}
-#panel a{display:inline-block;margin-top:10px;font-size:13px;color:#9fb6e8}
+#panel a{display:inline-block;margin:10px 18px 0 0;font-size:13px;color:#9fb6e8}
 #pad{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,64px);gap:8px}#pad button{height:56px;padding:0;font-size:13px;background:rgba(34,49,92,.85);touch-action:none;user-select:none;-webkit-user-select:none}
-#ara{position:fixed;top:calc(68px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));display:flex;gap:6px}#ara input{font:16px system-ui;width:180px;padding:9px 12px;border-radius:12px;border:1px solid #4a67b5;background:rgba(10,16,34,.9);color:#fff}
+#ara{position:fixed;top:calc(68px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));display:flex;gap:6px}#ara input{font:16px system-ui;width:min(290px,calc(100vw - 110px));padding:9px 12px;border-radius:12px;border:1px solid #4a67b5;background:rgba(10,16,34,.9);color:#fff}
+.liste{display:grid;gap:6px;clear:both}.liste:not(:empty){margin-bottom:10px}.liste button{display:grid;grid-template-columns:auto 1fr auto;column-gap:10px;align-items:center;text-align:left;padding:7px 12px;background:#1a2648;min-height:48px}.liste button:hover{background:#2f467f}.liste button.secili{background:#5a3f1c}.liste i{grid-row:1/3;font:800 14px system-ui;width:28px;height:28px;line-height:28px;border-radius:50%;text-align:center}.liste b{grid-column:2;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.liste small{grid-column:2;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.liste small:empty{display:none}.liste em{grid-column:3;grid-row:1/3;font:600 14px system-ui;color:#9fc0ff}
+#oneri{position:fixed;z-index:2;top:calc(120px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));width:min(360px,calc(100vw - 28px));max-height:calc(100dvh - 140px);overflow:auto;background:rgba(10,16,34,.94);border-radius:14px;padding:8px}#oneri:empty{display:none}
+#google{position:fixed;z-index:3;left:50%;top:42%;transform:translate(-50%,-50%);max-width:calc(100vw - 40px);background:#1a73e8;color:#fff;font-weight:700;font-size:19px;text-align:center;text-decoration:none;padding:18px 26px;border-radius:16px;box-shadow:0 8px 40px #000}
 #hata{position:fixed;inset:auto 14px 40% 14px;text-align:center;font-size:18px}
 #etiket{position:fixed;pointer-events:none;transform:translate(-50%,-170%);background:rgba(10,16,34,.85);padding:3px 10px;border-radius:9px;color:#ffe2a8}
 [hidden]{display:none!important}
-@media(max-width:600px) and (orientation:portrait){#ara{top:calc(124px + env(safe-area-inset-top))}#panel{max-height:44dvh}#panel p{font-size:15px}}
+@media(max-width:600px) and (orientation:portrait){#ara{top:calc(124px + env(safe-area-inset-top))}#oneri{top:calc(178px + env(safe-area-inset-top))}#panel{max-height:44dvh}#panel p{font-size:15px}}
 @media(max-width:600px) and (orientation:portrait){#ara{top:calc(124px + env(safe-area-inset-top))}#pad{bottom:calc(46dvh + 22px);grid-template-columns:repeat(3,54px);gap:6px}#pad button{height:48px;font-size:12px}}
 @media(max-height:480px){#pad{grid-template-columns:repeat(3,56px);gap:6px}#pad button{height:46px;font-size:12px}#panel{max-height:calc(100dvh - 90px);width:min(380px,46vw)}#panel p{font-size:14px}}
 </style>
@@ -38,9 +41,11 @@ button:hover{background:#3a559f}button.secili{background:#8a5a1e}button:focus-vi
 <body>
 <div id="ust"><h1>Salonda Gökyüzü</h1><button id="konum">Konum: Ankara</button><button id="gir" hidden>Gözlükle gir</button></div>
 <div id="etiket" hidden></div>
-<section id="panel" hidden><h2></h2><small></small><img id="foto" alt="" hidden crossorigin="anonymous" onload="this.hidden=false" onerror="this.hidden=true"><p></p><div id="dugmeler"></div><p id="kaynak" hidden></p><a href="LISANSLAR.md">Kaynaklar ve lisanslar</a></section>
+<section id="panel" hidden><h2></h2><small></small><img id="foto" alt="" hidden crossorigin="anonymous" onload="this.hidden=false" onerror="this.hidden=true"><p></p><div id="liste" class="liste"></div><div id="dugmeler"></div><p id="kaynak" hidden></p><a href="LISANSLAR.md">Kaynaklar ve lisanslar</a><a href="https://github.com/chelemos/salon-gokyuzu/issues" target="_blank" rel="noopener">Sorun bildir, iletişim</a></section>
 <div id="pad" hidden><button data-yon="yuksel">Yüksel</button><button data-yon="ileri">İleri</button><button data-yon="hizli">Hızlı</button><button data-yon="solaDon" aria-label="Sola dön">⟲</button><button data-yon="geri">Geri</button><button data-yon="sagaDon" aria-label="Sağa dön">⟳</button><button data-yon="alcal">Alçal</button><button data-yon="sol">Sola</button><button data-yon="sag">Sağa</button></div>
-<form id="ara" hidden><input type="search" enterkeyhint="search" placeholder="Yer ara…" aria-label="Yer ara"><button>Git</button></form>
+<a id="google" target="_blank" rel="noopener" hidden>Rotanı Google Haritalar'da aç: şu anki trafikle süre</a>
+<form id="ara" hidden><input type="search" enterkeyhint="search" autocomplete="off" placeholder="Yer, adres, gezegen ara…" aria-label="Yer ara"><button>Ara</button></form>
+<div id="oneri" class="liste" hidden></div>
 <div id="hata" role="status">Yıldızlar yükleniyor…</div>
 <script>navigator.serviceWorker?.addEventListener('controllerchange', () => { if (!document.querySelector('canvas')) location.reload(); }); /* yeni sürüme geçerken açılış yarım kaldıysa */</script>
 <script src="js/astronomy.browser.min.js"></script>

@@ -4,61 +4,74 @@ import * as THREE from 'three';
 import { yazi } from './sahne.js';
 import { Saturn } from './saturn.js';
 import { GLTFLoader } from '../lib/loaders/GLTFLoader.js';
+import { buyukDoku } from './buyukdoku.js';
+import { KUM } from './netlik.js';
 const A = window.Astronomy, D = Math.PI / 180, YUKARI = new THREE.Vector3(0, 1, 0);
+/** 8192 x 4096 haritası olanlar (gezegen/<ad>-8k). Uranüs, Neptün ve Titan'ın bu kadar ayrıntılı gerçek haritası yok; Satürn'ünki 3600 x 1801 (saturn-8k klasöründe 4096 x 2048 durur). */
+const SEKIZ = new Set(['ay', 'mars', 'merkur', 'dunya', 'dunya-bulut', 'dunya-gece', 'jupiter', 'pluto', 'charon', 'io', 'europa', 'ganymede', 'callisto', 'enceladus', 'triton', 'gunes']), DORT = new Set(['gunes']);   // DORT: 4096 x 2048 (klasör adı yine -8k)
+/** Yüksekliği ölçülmüş yüzeyler: LOLA (Ay), MOLA (Mars), MESSENGER (Merkür), New Horizons (Charon) */
+const EGIM = new Set(['ay', 'mars', 'merkur', 'charon']);
 const boy = (km) => 6.5 * (km / 6371) ** 0.55, YOR = (au) => 200 * au ** 0.55;
 
 export const CISIM = [
-  { id: 'Sun', ad: 'Güneş', r: 45, doku: 'gunes', renk: '#ffcf60', keskin: '4k' },
-  { id: 'Mercury', ad: 'Merkür', r: boy(2440), doku: 'merkur', renk: '#8f867c', kabart: 1.3, keskin: '4k' },
-  { id: 'Venus', ad: 'Venüs', r: boy(6052), doku: 'venus', renk: '#d9b98a', hava: [1, 0.86, 0.6, 0.55], keskin: '4k' },
-  { id: 'Earth', ad: 'Dünya', r: boy(6371), doku: 'dunya', renk: '#2c5a92', hava: [0.35, 0.62, 1, 0.95], keskin: '6k' },
-  { id: 'Moon', ad: 'Ay', r: boy(1737), doku: 'ay', renk: '#8c8a86', kabart: 1.5, keskin: '6k' },
-  { id: 'Mars', ad: 'Mars', r: boy(3390), doku: 'mars', renk: '#b5613a', kabart: 0.7, hava: [0.95, 0.62, 0.42, 0.3], keskin: '6k' },
+  { id: 'Sun', ad: 'Güneş', r: 45, doku: 'gunes', renk: '#ffcf60' },
+  { id: 'Mercury', ad: 'Merkür', r: boy(2440), doku: 'merkur', renk: '#8f867c', keskin: '4k' },
+  { id: 'Venus', ad: 'Venüs', r: boy(6052), doku: 'venus', renk: '#d9b98a', hava: [1, 0.86, 0.6, 0.55], kal: 0.007, keskin: '4k' },
+  { id: 'Earth', ad: 'Dünya', r: boy(6371), doku: 'dunya', renk: '#2c5a92', hava: [0.35, 0.62, 1, 0.95], kal: 0.0065, keskin: '6k' },
+  { id: 'Moon', ad: 'Ay', r: boy(1737), doku: 'ay', renk: '#8c8a86', keskin: '6k' },
+  { id: 'Mars', ad: 'Mars', r: boy(3390), doku: 'mars', renk: '#b5613a', hava: [0.95, 0.62, 0.42, 0.3], kal: 0.005, keskin: '6k' },
   { id: 'Jupiter', ad: 'Jüpiter', r: boy(69911), doku: 'jupiter', renk: '#c9a785', gaz: 1, keskin: '4k' },
   { id: 'Saturn', ad: 'Satürn', r: boy(58232), renk: '#dcc48f' },
   { id: 'Uranus', ad: 'Uranüs', r: boy(25362), doku: 'uranus', renk: '#a9dfe8', gaz: 1 },
   { id: 'Neptune', ad: 'Neptün', r: boy(24622), doku: 'neptun', renk: '#4f78dc', gaz: 1 },
-  { id: 'Pluto', ad: 'Plüton', r: boy(1188), doku: 'pluto', renk: '#b99878', kabart: 0.6 },
+  { id: 'Pluto', ad: 'Plüton', r: boy(1188), doku: 'pluto', renk: '#b99878' },
 ];
 // Jüpiter'in dördünün yeri hesaplanır; ötekiler ana gezegenin ekvator düzleminde, gerçek dolanma süreleriyle (evreleri yaklaşık)
 export const UYDU = [
   { k: 'io', ad: 'İo', km: 1822, renk: '#c9b35a', ana: 'Jupiter' }, { k: 'europa', ad: 'Europa', km: 1561, renk: '#dcd3c2', ana: 'Jupiter' }, { k: 'ganymede', ad: 'Ganymede', km: 2634, renk: '#9c8d7c', ana: 'Jupiter' }, { k: 'callisto', ad: 'Kallisto', km: 2410, renk: '#6f6459', ana: 'Jupiter' },
-  { k: 'enceladus', ad: 'Enceladus', km: 252, renk: '#e6eef2', ana: 'Saturn', gun: 1.370218, uz: 2.75, faz: 0.55 }, { k: 'titan', ad: 'Titan', km: 2575, renk: '#d69a46', ana: 'Saturn', gun: 15.945421, uz: 4.1, faz: 0.45, hava: [1, 0.72, 0.36, 0.75] },
+  { k: 'enceladus', ad: 'Enceladus', km: 252, renk: '#e6eef2', ana: 'Saturn', gun: 1.370218, uz: 2.75, faz: 0.55 }, { k: 'titan', ad: 'Titan', km: 2575, renk: '#d69a46', ana: 'Saturn', gun: 15.945421, uz: 4.1, faz: 0.45, hava: [1, 0.72, 0.36, 0.75], kal: 0.02 },
   { k: 'triton', ad: 'Triton', km: 1353, renk: '#c9b8b0', ana: 'Neptune', gun: -5.876854, uz: 3.1, faz: 0.2 }, { k: 'charon', ad: 'Charon', km: 606, renk: '#9a948e', ana: 'Pluto', gun: 6.387221, uz: 4.2, faz: 0.6 },
 ];
 /** Uzay araçları: 3B model yanına gidince yüklenir. yer(t): uzaydaki yeri; boy: ekrandaki uzunluğu */
 export const ARACLAR = [{ k: 'webb', ad: 'Webb Teleskobu', boy: 5, r: 2.4 }, { k: 'voyager', ad: 'Voyager 1', boy: 6, r: 2.4 }];
 
 const VS = `varying vec2 vUv; varying vec3 vO,vG; void main(){ vUv=uv; vO=position; vG=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
-const FS = `uniform sampler2D uDoku,uGece,uBulut; uniform vec3 uL,uRenk; uniform vec4 uHava; uniform float uVar,uDunya,uKabart,uGaz,uKay; uniform vec2 uPx;
+const FS = `uniform sampler2D uDoku,uGece,uBulut,uEgim,uBugun; uniform float uBg; uniform vec3 uL,uRenk; uniform vec4 uHava; uniform float uVar,uDunya,uEg,uGaz,uKay;
 varying vec2 vUv; varying vec3 vO,vG;
-float par(vec2 u){ return dot(texture2D(uDoku,u).rgb,vec3(.333)); }
 void main(){
-  vec3 n=normalize(vO), g=normalize(vG-vO); vec3 ham=n;
-  vec3 c=mix(uRenk,texture2D(uDoku,vUv).rgb,uVar);
-  if(uKabart>0.&&uVar>.5&&abs(n.y)<.985){
-    // yüzey görüntüsünün parlaklığından hafif kabartma: gündüz-gece sınırında kraterler belirir
-    vec3 dogu=normalize(cross(vec3(0.,1.,0.),n)), kuz=cross(n,dogu);
-    float h=par(vUv), hx=par(vUv+vec2(uPx.x,0.))-h, hy=par(vUv+vec2(0.,uPx.y))-h;
-    n=normalize(n-(dogu*hx+kuz*hy)*uKabart*3.);
+  vec3 n=normalize(vO), g=normalize(vG-vO), ham=n;
+  vec3 c=mix(uRenk,texture2D(uDoku,vUv,-.3).rgb,uVar);
+  float v=max(dot(ham,g),0.), hl=dot(ham,uL);
+  if(uEg>0.&&abs(n.y)<.9995){
+    // uzay araçlarının ölçtüğü eğim (araclar/kabarti_hazirla.py): üst yarı doğuya, alt yarı kuzeye. Işık alçaldıkça dağlar ve kraterler belirir
+    vec3 dogu=normalize(cross(vec3(0.,1.,0.),n)), kuz=cross(n,dogu); float y=clamp(vUv.y,.001,.999)*.5;
+    vec2 e=vec2(texture2D(uEgim,vec2(vUv.x,y+.5)).r,texture2D(uEgim,vec2(vUv.x,y)).r)*2.-1.0039; e*=sqrt(abs(e))*.5*uEg;
+    n=normalize(n-dogu*e.x-kuz*e.y);
   }
-  float nl=dot(n,uL), gun=smoothstep(-.05-.1*uHava.a,.35,nl)*1.12;
+  float nl=dot(n,uL), gun;
+  if(uHava.a+uGaz<.01){
+    // havasız gök cismi: ışık birden kesilir, dolunay kenarda kararmaz (Ay-Lambert yansıması)
+    float m=max(nl,0.), L=clamp(1.-acos(clamp(dot(uL,g),-1.,1.))/1.9,0.,1.);
+    gun=pow(min(mix(m,2.*m/(m+v+.02),L),1.3),.55)*1.1*smoothstep(-.05,.03,hl);
+  } else gun=pow(clamp((nl+.03+.09*uHava.a)/(1.03+.09*uHava.a),0.,1.),.5)*1.1;
   if(uDunya>.5&&uVar>.5){
     float deniz=smoothstep(.0,.12,c.b-c.r)*(1.-smoothstep(.25,.5,c.g));
-    c=c*vec3(.98,.95,.9)+deniz*pow(max(dot(reflect(-uL,ham),g),0.),50.)*vec3(.9,.8,.6)*.55;
-    float b=texture2D(uBulut,vUv+vec2(uKay,0.)).r, bg=texture2D(uBulut,vUv+vec2(uKay,0.)+vec2(.0018,.0012)).r;
+    c=c*vec3(.98,.95,.9)+deniz*pow(max(dot(reflect(-uL,ham),g),0.),60.)*vec3(.95,.8,.55)*.42;
+    float b=texture2D(uBulut,vUv+vec2(uKay,0.)).r, bg=texture2D(uBulut,vUv+vec2(uKay,0.)+vec2(.0012,.0008)).r;
     c*=1.-bg*.35; c=mix(c,vec3(1.),b*.88);
+    // uBg: NASA'nın dünkü uydu görüntüsü, bulutlarıyla; kutup gecesi gibi çekilemeyen (siyah) yerlerde eski harita kalır
+    if(uBg>0.){ vec3 y=texture2D(uBugun,vUv,-.3).rgb; c=mix(c,y*1.04+vec3(.012,.016,.03),smoothstep(.02,.09,max(y.r,max(y.g,y.b)))*uBg); }
     vec3 is=texture2D(uGece,vUv).rgb; is=is*is*vec3(1.7,1.35,.9)*(1.-b*.7);
-    c=c*(gun+.012)+is*(1.-smoothstep(-.12,.08,nl));
-  } else c*=gun+.018;
-  float v=max(dot(ham,g),0.);
+    // gündüz-gece sınırında güneş alçalır, ışık kızarır
+    c=c*(gun*1.2*mix(vec3(1.,.60,.36),vec3(1.),smoothstep(-.03,.18,nl))+.010)+is*(1.-smoothstep(-.12,.06,nl));
+  } else c*=gun+.012;
   c*=mix(1.,mix(.42,1.,pow(v,.5)),uGaz);
-  float gunH=smoothstep(-.25,.35,dot(ham,uL));
-  c=mix(c,uHava.rgb*gunH,uHava.a*pow(1.-v,3.));
-  gl_FragColor=vec4(c,1.);
+  c=mix(c,uHava.rgb*smoothstep(-.12,.45,hl),uHava.a*(.05+.95*pow(1.-v,3.5)));
+  gl_FragColor=vec4(c+${KUM},1.);
 }`;
-const HALE = `uniform vec3 uL; uniform vec4 uHava; varying vec3 vO,vG; void main(){ vec3 n=normalize(vO), g=normalize(vG-vO);
-  float a=pow(clamp(-dot(n,g)*2.6,0.,1.),2.2)*smoothstep(-.35,.3,dot(n,uL)); gl_FragColor=vec4(uHava.rgb,a*uHava.a*.75); }`;
+/** Hava katmanı: bakış çizgisinin yüzeye en çok yaklaştığı yükseklikte ne kadar hava varsa o kadar parlar; Güneş batan yerde kızıl. uKal: yarıçapa göre incelme boyu (görülsün diye gerçeğin birkaç katı). */
+const HALE = `uniform vec3 uL; uniform vec4 uHava; uniform float uKal; varying vec3 vO,vG; void main(){ vec3 d=normalize(vO-vG), t=vG-d*dot(vG,d); float b=length(t)*(1.+uKal*6.), y=max(b-1.,0.)/uKal, s=dot(normalize(t),uL);
+  vec3 r=mix(vec3(1.,.42,.16),uHava.rgb,smoothstep(-.1,.2,s)); r=mix(r,vec3(1.),.45*exp(-y*1.6)*smoothstep(0.,.4,s)); gl_FragColor=vec4(r,exp(-y)*smoothstep(-.3,.15,s)*uHava.a*(1.-smoothstep(4.5,6.,y))+${KUM}); }`;
 
 /** cisim eksenleri -> EQJ: x = 0. boylam, y = kuzey kutbu, z = -(90° doğu). three.js küresinin doku düzeniyle aynı. */
 export function eksenler(id, t) {
@@ -74,7 +87,7 @@ export class Uzay {
     this.renderer = renderer;
     this.kok = new THREE.Group(); this.kok.visible = false;
     this.P = new THREE.Vector3(); this.A = new THREE.Vector3(); this.yaw = 0; this.hiz = new THREE.Vector3();
-    this.oto = null; this.sonHesap = 0; this.cizgi = true; this.yuklendi = false; this.cisim = new Map();
+    this.oto = null; this.sonHesap = 0; this.cizgi = true; this.yuklendi = false; this.yukleniyor = this.nesil = 0; this.cisim = new Map();
     // EQJ -> uzay: tutulum düzlemi yatay, y kuzey tutulum kutbu
     const r = A.Rotation_EQJ_ECL(), k = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((v) => A.RotateVector(r, new A.Vector(...v, A.MakeTime(new Date()))));
     this.E = new THREE.Matrix4().set(k[0].x, k[1].x, k[2].x, 0, k[0].z, k[1].z, k[2].z, 0, -k[0].y, -k[1].y, -k[2].y, 0, 0, 0, 0, 1);
@@ -87,14 +100,15 @@ export class Uzay {
     for (const c of CISIM) {
       const o = { ...c, yer: new THREE.Vector3(), don: new THREE.Quaternion(), grup: new THREE.Group() };
       if (c.id === 'Saturn') {
-        o.sat = new Saturn(); o.sat.visible = true; o.sat.scale.setScalar(c.r); o.sat.kure.renderOrder = 12; o.sat.halka.renderOrder = 13; o.grup.add(o.sat);
+        o.sat = new Saturn(); o.u = o.sat.u; o.sat.visible = true; o.sat.scale.setScalar(c.r); o.sat.kure.renderOrder = 12; o.sat.halka.renderOrder = 13; o.grup.add(o.sat);
       } else if (c.id === 'Sun') {
         o.u = { uDoku: { value: bos }, uVar: { value: 0 }, uZ: { value: 0 } };
         const m = new THREE.Mesh(kg, new THREE.ShaderMaterial({ transparent: true, uniforms: o.u, vertexShader: VS,
           fragmentShader: `uniform sampler2D uDoku; uniform float uVar,uZ; varying vec2 vUv; varying vec3 vO,vG;
-            void main(){ vec3 n=normalize(vO); vec2 d=vec2(sin(vO.y*14.+uZ*.5)+sin(vO.x*19.-uZ*.4),cos(vO.x*16.+uZ*.45)+cos(vO.z*21.+uZ*.3))*.0016;
-              vec3 t=texture2D(uDoku,vUv+d).rgb; float p=mix(.7,dot(t,vec3(.3,.5,.2)),uVar); float v=max(dot(n,normalize(vG-vO)),0.);
-              vec3 c=mix(vec3(.98,.36,.03),vec3(1.,.88,.5),smoothstep(.28,.85,p))*mix(.72,1.12,pow(v,.6)); gl_FragColor=vec4(c,1.); }` }));
+            void main(){ vec3 n=normalize(vO); float v=max(dot(n,normalize(vG-vO)),0.);
+              // SDO'nun gerçek görüntüsü (304 Å); parlak bölgeler hafifçe kıpırdar, kenarda sıcak gaz parlar
+              vec3 t=mix(vec3(.95,.42,.06),texture2D(uDoku,vUv,-.3).rgb,uVar); float p=dot(t,vec3(.2,.6,.2));
+              vec3 c=t*vec3(1.08,1.22,1.3)+vec3(.10,.035,.0); c*=1.+smoothstep(.45,.9,p)*.10*sin(uZ*1.3+vO.x*9.+vO.y*13.); c+=vec3(.9,.42,.10)*pow(1.-v,3.)*.75; gl_FragColor=vec4(c,1.); }` }));
         m.scale.setScalar(c.r); m.renderOrder = 12; o.grup.add(m); o.kure = m;
         o.isilti = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
           vertexShader: 'varying vec2 vU; void main(){ vU=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -102,22 +116,22 @@ export class Uzay {
         o.isilti.scale.setScalar(c.r * 7); o.isilti.renderOrder = 11; o.grup.add(o.isilti);
       } else {
         o.u = { uDoku: { value: bos }, uGece: { value: bos }, uBulut: { value: bos }, uL: { value: new THREE.Vector3() }, uRenk: { value: new THREE.Color(c.renk).convertLinearToSRGB() },
-          uHava: { value: new THREE.Vector4(...(c.hava ?? [0, 0, 0, 0])) }, uVar: { value: 0 }, uDunya: { value: +(c.id === 'Earth') }, uKabart: { value: c.kabart ?? 0 }, uGaz: { value: c.gaz ?? 0 },
-          uKay: { value: 0 }, uPx: { value: new THREE.Vector2(1 / 1400, 1 / 700) } };
+          uHava: { value: new THREE.Vector4(...(c.hava ?? [0, 0, 0, 0])) }, uVar: { value: 0 }, uDunya: { value: +(c.id === 'Earth') }, uEgim: { value: bos }, uEg: { value: 0 }, uBugun: { value: bos }, uBg: { value: 0 }, uGaz: { value: c.gaz ?? 0 },
+          uKay: { value: 0 }, uKal: { value: c.kal ?? 0.01 } };
         const m = new THREE.Mesh(kg, new THREE.ShaderMaterial({ transparent: true, uniforms: o.u, vertexShader: VS, fragmentShader: FS }));
         m.scale.setScalar(c.r); m.renderOrder = 12; o.grup.add(m); o.kure = m;
         if (c.hava) {
           const h = new THREE.Mesh(kg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: o.u, vertexShader: VS, fragmentShader: HALE }));
-          h.scale.setScalar(c.r * 1.045); h.renderOrder = 13; o.grup.add(h); o.hale = h;
+          h.scale.setScalar(c.r * (1 + 6 * c.kal)); h.renderOrder = 13; o.grup.add(h); o.hale = h;
         }
       }
       o.etiket = this.adYaz(c.ad); this.kok.add(o.grup, o.etiket); this.cisim.set(c.id, o);
     }
     const uKure = new THREE.SphereGeometry(1, 96, 64);
     this.uydular = UYDU.map((q) => {
-      const u = { uDoku: { value: bos }, uGece: { value: bos }, uBulut: { value: bos }, uL: { value: new THREE.Vector3() }, uRenk: { value: new THREE.Color(q.renk).convertLinearToSRGB() }, uHava: { value: new THREE.Vector4(...(q.hava ?? [0, 0, 0, 0])) }, uVar: { value: 0 }, uDunya: { value: 0 }, uKabart: { value: q.hava ? 0 : 0.6 }, uGaz: { value: q.hava ? 0.6 : 0 }, uKay: { value: 0 }, uPx: { value: new THREE.Vector2(1 / 1400, 1 / 700) } };
+      const u = { uDoku: { value: bos }, uGece: { value: bos }, uBulut: { value: bos }, uL: { value: new THREE.Vector3() }, uRenk: { value: new THREE.Color(q.renk).convertLinearToSRGB() }, uHava: { value: new THREE.Vector4(...(q.hava ?? [0, 0, 0, 0])) }, uVar: { value: 0 }, uDunya: { value: 0 }, uEgim: { value: bos }, uEg: { value: 0 }, uBugun: { value: bos }, uBg: { value: 0 }, uGaz: { value: q.hava ? 0.6 : 0 }, uKay: { value: 0 }, uKal: { value: q.kal ?? 0.01 } };
       const m = new THREE.Mesh(uKure, new THREE.ShaderMaterial({ transparent: true, uniforms: u, vertexShader: VS, fragmentShader: FS })), r = boy(q.km); m.renderOrder = 12; m.scale.setScalar(r); const e = this.adYaz(q.ad, '#cfdcff'); this.kok.add(m, e);
-      const o = { ...q, r, m, u, etiket: e, yer: m.position }; if (q.hava) { const h = new THREE.Mesh(uKure, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: VS, fragmentShader: HALE })); h.scale.setScalar(1.05); h.renderOrder = 13; m.add(h); } return o;
+      const o = { ...q, r, m, u, etiket: e, yer: m.position }; if (q.hava) { const h = new THREE.Mesh(uKure, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: VS, fragmentShader: HALE })); h.scale.setScalar(1 + 6 * q.kal); h.renderOrder = 13; m.add(h); } return o;
     });
     // uzay araçları: Güneş ışığı yalnız onlar için
     this.isik = new THREE.Group(); this.gun = new THREE.DirectionalLight('#fff4e2', 3.2); this.ortam = new THREE.AmbientLight('#aebfe4', 0.5); this.isik.add(this.gun, this.gun.target, this.ortam); this.isik.visible = false; this.kok.add(this.isik);
@@ -154,38 +168,61 @@ export class Uzay {
   async doku(ad) {
     const c = await fetch(`gezegen/${ad}.webp`); if (!c.ok) throw new Error(ad + ' ' + c.status);
     const t = new THREE.Texture(await createImageBitmap(await c.blob(), { imageOrientation: 'flipY', colorSpaceConversion: 'none' }));
-    t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; if (ad.startsWith('dunya-bulut')) t.format = THREE.RedFormat;   // tek renk: belleğin dörtte biri
+    t.flipY = false; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; if (ad.startsWith('dunya-bulut') || ad.endsWith('-egim')) t.format = THREE.RedFormat;   // tek renk: belleğin dörtte biri
     t.needsUpdate = true; return t;
   }
   /** Yakına gelince 4-6 bin piksellik görüntüler yüklenir, uzaklaşınca bellek boşaltılır. */
   keskinlik(o, d) {
-    if (!o.keskin || !o.kucuk) return;
+    if (o.sat) { if (d < o.r * 14 && !o.keskinDurum) { const n = this.nesil; o.keskinDurum = 'geliyor'; this.yukleniyor++; buyukDoku(this.renderer, 'gezegen/saturn-8k', 4, 4096).then((t) => { if (n !== this.nesil) { t?.dispose(); o.keskinDurum = ''; return; } o.keskinDurum = 'var'; if (t) { o.kucukS = o.u.uDoku.value; o.buyukS = o.u.uDoku.value = t; o.u.uG.value = 1; } }, (e) => { o.keskinDurum = 'yok'; setTimeout(() => { if (o.keskinDurum === 'yok') o.keskinDurum = ''; }, 30000); console.warn('satürn', e.message); }).finally(() => { this.yukleniyor--; }); } return; }
+    if ((!o.keskin && !SEKIZ.has(o.doku)) || !o.kucuk) return;
     if (d < o.r * 14 && !o.keskinDurum) {
       const no = (o.keskinNo = (o.keskinNo ?? 0) + 1); o.keskinDurum = 'geliyor'; o.buyuk = [];
-      const koy = (ad, u) => this.doku(ad).then((t) => {
+      const koy = (ad, u) => (SEKIZ.has(ad) ? buyukDoku(this.renderer, `gezegen/${ad}-8k`, 4, DORT.has(ad) ? 4096 : 8192).catch((e) => { console.warn('8K', e.message); return null; }) : Promise.resolve(null)).then((t) => t ?? (u === o.u.uDoku && !o.keskin ? Promise.reject(new Error(ad)) : this.doku(`${ad}-${u === o.u.uDoku ? o.keskin : '4k'}`))).then((t) => {
         if (no !== o.keskinNo) { t.dispose(); t.image.close?.(); return; }
-        this.renderer.initTexture(t); o.buyuk.push([u, u.value, t]); u.value = t; if (u === o.u.uDoku) { const g = t.image.width; o.u.uPx?.value.set(1.6 / g, 3.2 / g); }
+        this.renderer.initTexture(t); o.buyuk.push([u, u.value, t]); u.value = t;
       });
       // sırayla: hepsi birden yüklenirse kare takılır
-      (async () => { await koy(`${o.doku}-${o.keskin}`, o.u.uDoku); if (o.id === 'Earth') { await koy('dunya-bulut-4k', o.u.uBulut); await koy('dunya-gece-4k', o.u.uGece); } })()
-        .then(() => { if (no === o.keskinNo) o.keskinDurum = 'var'; }, () => { if (no === o.keskinNo) o.keskinDurum = 'yok'; });
+      (async () => { this.yukleniyor++; await koy(o.doku, o.u.uDoku); await this.egimKoy(o, o.doku, () => no === o.keskinNo); if (o.id === 'Earth') { await koy('dunya-bulut', o.u.uBulut); await koy('dunya-gece', o.u.uGece); } })()
+        .then(() => { if (no === o.keskinNo) o.keskinDurum = 'var'; }, () => { if (no === o.keskinNo) o.keskinDurum = 'yok'; }).finally(() => { this.yukleniyor--; });
     } else if (d > o.r * 30 && o.keskinDurum) this.bulanik(o);
   }
   bulanik(o) {
-    o.keskinNo++; o.keskinDurum = ''; for (const [u, eski, t] of o.buyuk ?? []) { u.value = eski; t.dispose(); t.image.close?.(); } o.buyuk = []; o.u.uPx?.value.set(1 / 1400, 1 / 700);
+    o.keskinNo++; o.keskinDurum = ''; for (const [u, eski, t] of o.buyuk ?? []) { u.value = eski; t.dispose(); t.image.close?.(); } o.buyuk = []; this.egimSil(o);
   }
+  async egimKoy(o, ad, gecerli) {
+    if (!EGIM.has(ad)) return; const t = await this.doku(ad + '-egim'); if (!gecerli()) { t.dispose(); t.image.close?.(); return; }
+    this.renderer.initTexture(t); o.egim = t; o.u.uEgim.value = t; o.u.uEg.value = 0.01;   // guncelle() yavaşça açar
+  }
+  /** Dünya'nın dünkü gerçek görüntüsü (NASA GIBS, VIIRS uydusu): dört şerit 8192 x 1024. Gün UTC; son geçişler işlensin diye 32 saat geriden. */
+  async dunku() {
+    const o = this.cisim.get('Earth'), gun = new Date(Date.now() - 32 * 3600e3).toISOString().slice(0, 10), n = this.nesil; if (o.bugun && (o.bgHedef || o.bugunGun === gun)) { o.bgHedef = o.bgHedef ? 0 : 1; return o.bugunGun; }   // açılırken gün değişmişse yenisi iner
+    if (o.bgYol) return gun; o.bgYol = true; this.yukleniyor++;
+    try {
+      const t = await buyukDoku(this.renderer, (i) => `https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=VIIRS_NOAA20_CorrectedReflectance_TrueColor&STYLES=&CRS=EPSG:4326&BBOX=${45 - 45 * i},-180,${90 - 45 * i},180&WIDTH=8192&HEIGHT=1024&FORMAT=image/jpeg&TIME=${gun}`);
+      if (!t) throw new Error('bu aygıt büyük görüntüyü açamıyor'); if (n !== this.nesil) { t.dispose(); throw new Error('ekran kartı sıfırlandı'); } o.bugun?.dispose(); o.bugun = t; o.bugunGun = gun; o.u.uBugun.value = t; o.bgHedef = 1; return gun;
+    } finally { o.bgYol = false; this.yukleniyor--; }
+  }
+  egimSil(o) { if (!o.egim) return; o.u.uEg.value = 0; o.u.uEgim.value = this.bos; o.egim.dispose(); o.egim.image.close?.(); o.egim = null; }
   /** Uydunun yüzey haritası ve aracın modeli yaklaşınca gelir, uzaklaşınca bırakılır. */
   ayrinti(o, d) {
     if (o.arac) {
       if (d < 90 && !o.durum && !(o.bekle > performance.now())) { o.durum = 1; new GLTFLoader().loadAsync(`model/${o.k}.glb`).then((g) => { const s = g.scene, k = new THREE.Box3().setFromObject(s), b = k.getSize(new THREE.Vector3()), c = k.getCenter(new THREE.Vector3()), w = o.boy / Math.max(b.x, b.y, b.z); s.position.sub(o.k === 'voyager' ? c.set(0, 0, 0) : c); o.ic = new THREE.Group(); o.ic.add(s); o.ic.scale.setScalar(w); o.ic.traverse((q) => { if (q.isMesh) { q.renderOrder = 12; q.material.metalness = Math.min(0.2, q.material.metalness ?? 0); q.material.roughness = 0.55; q.material.transparent = true; q.material.depthWrite = true; } }); o.m.add(o.ic); o.durum = 2; }, () => { o.durum = 0; o.bekle = performance.now() + 8000; }); }
-      if (o.ic) { if (d < 60) { this.isik.visible = true; this.ortam.intensity = o.k === 'webb' ? 2.2 : 0.7; this.gun.position.copy(o.yer).setLength(Math.max(1, o.yer.length() - 100)); this.gun.target.position.copy(o.yer); } } return;
+      if (o.ic) { if (d < 500) { /* model bir kez geldi mi uzaktan da görünür: ışıksız kalırsa kapkara */ this.isik.visible = true; this.ortam.intensity = o.k === 'webb' ? 2.2 : 0.7; this.gun.position.copy(o.yer).setLength(Math.max(1, o.yer.length() - 100)); this.gun.target.position.copy(o.yer); } } return;
     }
     if (d < o.r * 40 && !o.durum) { o.durum = 1; this.doku(o.k).then((t) => { o.t = t; this.renderer.initTexture(t); o.u.uDoku.value = t; o.u.uVar.value = 1; o.durum = 2; }, () => { o.durum = 3; setTimeout(() => { o.durum = 0; }, 8000); }); }
     else if (d > o.r * 110 && o.durum === 2) this.uyduBirak(o);
+    else if (d < o.r * 12 && o.durum === 2 && !o.t8 && SEKIZ.has(o.k)) { const no = (o.no8 = (o.no8 ?? 0) + 1); o.t8 = 'geliyor'; this.yukleniyor++; buyukDoku(this.renderer, `gezegen/${o.k}-8k`).then((t) => { if (no !== o.no8) { t?.dispose(); return; } if (t) o.u.uDoku.value = o.t8 = t; return this.egimKoy(o, o.k, () => no === o.no8).catch((e) => console.warn('eğim', e.message)); }).catch((e) => { console.warn('8K', e.message); setTimeout(() => { if (no === o.no8) o.t8 = null; }, 20000); }).finally(() => { this.yukleniyor--; }); }
   }
-  uyduBirak(o) { o.u.uVar.value = 0; o.u.uDoku.value = this.bos; o.t.dispose(); o.t.image.close?.(); o.durum = 0; }
+  uyduBirak(o) { this.egimSil(o); o.no8 = (o.no8 ?? 0) + 1; o.t8?.dispose?.(); o.t8 = null; o.u.uVar.value = 0; o.u.uDoku.value = this.bos; o.t.dispose(); o.t.image.close?.(); o.durum = 0; }
   /** uzaydan çıkınca büyük görüntülerin belleği Dünya karolarına kalsın */
-  hafifle() { for (const o of this.cisim.values()) if (o.keskinDurum) this.bulanik(o); for (const o of this.uydular) if (o.durum === 2 && !o.arac) this.uyduBirak(o); }
+  hafifle() { for (const o of this.cisim.values()) if (o.keskinDurum && !o.sat) this.bulanik(o); for (const o of this.uydular) if (o.durum === 2 && !o.arac) this.uyduBirak(o); }
+
+  /** Ekran kartının belleği sıfırlandı (iPad'de uygulama uzun süre arkada kalınca olur). Bellekte kopyası olmayan büyük görüntüler bırakılır, yaklaşınca yeniden iner. */
+  tazele() {
+    this.nesil++; this.hafifle();
+    for (const o of this.cisim.values()) if (o.sat && o.buyukS) { o.buyukS.dispose(); o.buyukS = null; o.u.uDoku.value = o.kucukS ?? null; o.u.uG.value = +!!o.kucukS; o.keskinDurum = ''; }
+    const e = this.cisim.get('Earth'); if (e?.bugun) { e.u.uBugun.value = this.bos; e.u.uBg.value = e.bgHedef = 0; e.bugun.dispose(); e.bugun = null; }
+  }
 
   hesapla(tarih) {
     const t = A.MakeTime(tarih), v = new THREE.Vector3(); this.t = t;
@@ -213,7 +250,7 @@ export class Uzay {
     for (const o of this.araclar) { const y = _a.copy(o.yer).normalize().multiplyScalar(o.k === 'webb' ? 1 : -1), z = _b.copy(y).cross(YUKARI).normalize(); o.m.quaternion.setFromRotationMatrix(_m.makeBasis(_d.copy(y).cross(z), y, z)); }
     for (const o of this.cisim.values()) {
       o.grup.position.copy(o.yer); (o.sat ?? o.kure).quaternion.copy(o.don); o.hale?.quaternion.copy(o.don);
-      if (o.u?.uL) o.u.uL.value.copy(o.yer).negate().normalize().applyQuaternion(o.don.clone().invert());
+      if (o.u?.uL && !o.sat) o.u.uL.value.copy(o.yer).negate().normalize().applyQuaternion(o.don.clone().invert());
     }
     if (!this.yorungeler.children.length) this.yorungeKur(t);
   }
@@ -238,10 +275,13 @@ export class Uzay {
   }
   don(bas, aci) { this.capala(bas); this.yaw += aci; }
   /** Cismin aydınlık yüzünü gören durak. Uzay araçlarında yandan: Webb'in aynası, Voyager'ın çanağı görünsün. */
+  /** Satürn: halkanın Güneş gören yüzünden bakılsın diye yukarı pay (ötekilerde yok) */
+  halkaPayi(o) { if (!o.sat) return null; const n = new THREE.Vector3(0, 1, 0).applyQuaternion(o.don); return n.multiplyScalar(o.yer.dot(n) < 0 ? 0.42 : -0.42); }
   durak(o) {
+    const ust = this.halkaPayi(o);
     if (o.arac) { const y = _a.set(0, 1, 0).applyQuaternion(o.m.quaternion), z = _b.set(0, 0, 1).applyQuaternion(o.m.quaternion); return z.clone().addScaledVector(y, o.k === 'webb' ? 0.12 : 0.75).setY(0.14).normalize().multiplyScalar(this.durus(o)).add(o.yer); }
     const g = o.id === 'Sun' ? new THREE.Vector3(0, 0, 1) : o.yer.clone().negate().normalize(), yan = g.clone().cross(YUKARI).normalize();
-    return g.addScaledVector(yan, 0.6).addScaledVector(YUKARI, o.sat ? 0.42 : 0.18).normalize().multiplyScalar(this.durus(o)).add(o.yer);
+    return g.addScaledVector(yan, 0.6).add(ust ?? _a.set(0, 0.18, 0)).normalize().multiplyScalar(this.durus(o)).add(o.yer);
   }
   durus(o) { return o.arac ? o.boy * 1.25 : o.r * (o.sat ? 4.2 : o.id === 'Sun' ? 2.6 : 3) + 1.5; }
   basla(bas, basYon, id = 'Earth') { const o = this.cisim.get(id) ?? this.uydular.find((u) => u.k === id) ?? this.cisim.get('Earth'); this.koy(this.durak(o), bas, basYon, o.yer); }
@@ -255,7 +295,7 @@ export class Uzay {
     const b = this.yon(basYon), fark = Math.abs(Math.atan2(b.x * yol.z - b.z * yol.x, b.x * yol.x + b.z * yol.z));
     if (u < d * 1.25) { const don = !aydin || (!!o.arac && fark > 0.35); if (don || fark > 0.35) karart(() => this.koy(don ? this.durak(o) : this.P.clone(), bas, basYon, o.yer)); return; }
     const kur = () => {
-      const son = o.yer.clone().addScaledVector(yol, -d);
+      const son = o.yer.clone().addScaledVector(yol, -d), pay = this.halkaPayi(o); if (pay) son.sub(o.yer).normalize().add(pay).setLength(d).add(o.yer);
       this.oto = { a: this.P.clone(), b: son, o, t: 0, T: THREE.MathUtils.clamp(2.6 + u / 150, 3, 8), yuk: u * 0.1, atla: this.cisim.has(id) ? !aydin : !aydin || !!o.arac || Math.abs(yol.y) > 0.35 };
     };
     if (fark > 0.35 && Math.hypot(yol.x, yol.z) > 0.2) karart(() => { this.koy(this.P.clone(), bas, basYon, o.yer); kur(); }); else kur();
@@ -292,11 +332,11 @@ export class Uzay {
     this.kok.rotation.y = this.yaw; this.kok.position.copy(this.P).applyAxisAngle(YUKARI, this.yaw).negate().add(this.A); this.kok.updateMatrixWorld(true);
     this.yildizM.makeRotationY(this.yaw).multiply(this.E);
     const su = this.cisim.get('Sun'); su.u.uZ.value += dt; su.isilti.quaternion.setFromAxisAngle(YUKARI, -this.yaw).multiply(_q.setFromRotationMatrix(_m.lookAt(bas, su.grup.getWorldPosition(_a), YUKARI)));
-    this.cisim.get('Earth').u.uKay.value -= dt * 0.00012;
+    const du = this.cisim.get('Earth'), bg = du.u.uBg; du.u.uKay.value -= dt * 0.00012; if (bg.value !== (du.bgHedef ?? 0)) bg.value = THREE.MathUtils.clamp(bg.value + Math.sign((du.bgHedef ?? 0) - bg.value) * dt * 0.7, 0, 1);
     const sat = this.cisim.get('Saturn').sat; sat.isik.copy(this.cisim.get('Saturn').yer).negate().normalize().applyAxisAngle(YUKARI, this.yaw); sat.guncelle(dt * 0.3);
     this.isik.visible = false;
     for (const o of [...this.cisim.values(), ...this.uydular]) {
-      const u = p.distanceTo(o.yer), e = o.etiket; if (o.id) this.keskinlik(o, u); else this.ayrinti(o, u);
+      const u = p.distanceTo(o.yer), e = o.etiket; if (o.egim && o.u.uEg.value < 1) o.u.uEg.value = Math.min(1, o.u.uEg.value + dt * 0.8); if (o.id) this.keskinlik(o, u); else this.ayrinti(o, u);
       e.visible = u > o.r * 5.5 && (!!o.id || o.k === 'voyager' || u < 160); if (o.id === 'Moon') e.visible &&= u < 230;
       if (!e.visible) continue;
       const b = u * 0.032; e.scale.set(b * e.userData.oran, b, 1); e.position.copy(o.yer); e.position.y += o.r * (o.sat ? 1.2 : 1.1) + b * 0.9;
